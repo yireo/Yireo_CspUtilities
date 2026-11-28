@@ -75,11 +75,17 @@ class ReplaceInlineScripts
             }
 
             $newOpeningTag = $this->removeMarker($openingTag);
+            $useHash = $this->inlineScriptMode->useHashes();
             if ($this->inlineScriptMode->useNonces()) {
-                $newOpeningTag = $this->addCspNonce($newOpeningTag);
+                $nonce = $this->getValidNonce();
+                if ($nonce !== '') {
+                    $newOpeningTag = '<script nonce="' . $nonce . '"' . substr($newOpeningTag, 7);
+                } else {
+                    $useHash = true;
+                }
             }
 
-            if ($this->inlineScriptMode->useHashes()) {
+            if ($useHash) {
                 $this->addCspHash($script, $openingTag);
             }
 
@@ -113,14 +119,14 @@ class ReplaceInlineScripts
         return '<script' . $attributes . '>';
     }
 
-    private function addCspNonce(string $openingTag): string
+    private function getValidNonce(): string
     {
         $nonce = $this->cspNonceGenerator->getNonce();
         if (false === (bool)preg_match(self::NONCE_PATTERN, $nonce)) {
-            return $openingTag;
+            return '';
         }
 
-        return '<script nonce="' . $nonce . '"' . substr($openingTag, 7);
+        return $nonce;
     }
 
     private function addCspHash(string $script, string $openingTag): void

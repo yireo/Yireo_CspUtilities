@@ -177,13 +177,44 @@ class ReplaceInlineScriptsTest extends TestCase
     /**
      * @dataProvider getInvalidNonces
      */
-    public function testOnlyRemovesMarkerWithInvalidNonce(string $nonce): void
+    public function testFallsBackToHashWithInvalidNonce(string $nonce): void
     {
         $this->setMode(true, false);
         $this->cspNonceGenerator->method('getNonce')->willReturn($nonce);
+        $this->cspHashGenerator->expects($this->once())->method('generate')->with('var a = 1;');
 
         $html = '<div><script ' . $this->marker() . '>var a = 1;</script></div>';
         $this->assertSame('<div><script>var a = 1;</script></div>', $this->getReplaceInlineScripts()->replaceMarked($html));
+    }
+
+    public function testGeneratesSingleHashWithInvalidNonceAndHashes(): void
+    {
+        $this->setMode(true, true);
+        $this->cspNonceGenerator->method('getNonce')->willReturn('');
+        $this->cspHashGenerator->expects($this->once())->method('generate')->with('var a = 1;');
+
+        $html = '<script ' . $this->marker() . '>var a = 1;</script>';
+        $this->assertSame('<script>var a = 1;</script>', $this->getReplaceInlineScripts()->replaceMarked($html));
+    }
+
+    public function testSkipsHtmlWithMarkerOutsideScripts(): void
+    {
+        $this->setMode(true, true);
+        $this->cspNonceGenerator->expects($this->never())->method('getNonce');
+        $this->cspHashGenerator->expects($this->never())->method('generate');
+
+        $html = '<div ' . $this->marker() . '><script>var a = 1;</script></div>';
+        $this->assertSame($html, $this->getReplaceInlineScripts()->replaceMarked($html));
+    }
+
+    public function testKeepsMarkedScriptWithExistingNonce(): void
+    {
+        $this->setMode(true, true);
+        $this->cspNonceGenerator->expects($this->never())->method('getNonce');
+        $this->cspHashGenerator->expects($this->never())->method('generate');
+
+        $html = '<script nonce="existing" ' . $this->marker() . '>var a = 1;</script>';
+        $this->assertSame($html, $this->getReplaceInlineScripts()->replaceMarked($html));
     }
 
     public static function getInvalidNonces(): array

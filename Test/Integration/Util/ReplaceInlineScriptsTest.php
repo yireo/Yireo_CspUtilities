@@ -6,6 +6,7 @@ use Magento\Csp\Model\Collector\DynamicCollector;
 use Magento\Csp\Model\Policy\FetchPolicy;
 use Magento\Framework\App\ObjectManager;
 use PHPUnit\Framework\TestCase;
+use Yireo\CspUtilities\Util\CspNonceGenerator;
 use Yireo\CspUtilities\Util\ReplaceInlineScripts;
 use Yireo\CspUtilities\ViewModel\CspMarker;
 
@@ -153,6 +154,26 @@ class ReplaceInlineScriptsTest extends TestCase
         $html = '<div><script>' . $script . '</script></div>';
 
         $this->assertSame($html, $this->getReplaceInlineScripts()->replace($html));
+        $this->assertContains(base64_encode(hash('sha256', $script, true)), $this->getScriptSrcHashes());
+    }
+
+    /**
+     * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode nonce
+     * @magentoCache full_page disabled
+     */
+    public function testFallsBackToHashesWithoutNonceInNonceMode()
+    {
+        $cspNonceGenerator = $this->createMock(CspNonceGenerator::class);
+        $cspNonceGenerator->method('getNonce')->willReturn('');
+        $replaceInlineScripts = ObjectManager::getInstance()->create(
+            ReplaceInlineScripts::class,
+            ['cspNonceGenerator' => $cspNonceGenerator]
+        );
+
+        $script = "console.log('nonce-mode-without-nonce');";
+        $result = $replaceInlineScripts->replaceMarked('<script ' . $this->marker() . '>' . $script . '</script>');
+
+        $this->assertSame('<script>' . $script . '</script>', $result);
         $this->assertContains(base64_encode(hash('sha256', $script, true)), $this->getScriptSrcHashes());
     }
 
