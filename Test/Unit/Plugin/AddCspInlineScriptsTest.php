@@ -60,6 +60,54 @@ class AddCspInlineScriptsTest extends TestCase
         $this->assertSame('replaced', $this->getPlugin([])->afterToHtml($block, self::HTML));
     }
 
+    public function testPrefersMarkedScriptsWhenBlockIsFlaggedAndAllowlisted(): void
+    {
+        $this->replaceInlineScripts->expects($this->never())->method('replace');
+        $this->replaceInlineScripts->expects($this->once())->method('replaceMarked')->willReturn('replaced');
+        $block = $this->getBlock('foo', ['csp_utilities' => true]);
+
+        $this->assertSame('replaced', $this->getPlugin(['foo'])->afterToHtml($block, self::HTML));
+    }
+
+    /**
+     * @dataProvider getFlagValues
+     */
+    public function testFlagValues(mixed $flag, bool $expectFlagged): void
+    {
+        $this->replaceInlineScripts->expects($this->never())->method('replace');
+        $this->replaceInlineScripts->expects($expectFlagged ? $this->once() : $this->never())
+            ->method('replaceMarked')
+            ->willReturn('replaced');
+        $block = $this->getBlock('foo', ['csp_utilities' => $flag]);
+
+        $plugin = $this->getPlugin([]);
+        $plugin->beforeToHtml($block);
+
+        $this->assertSame($expectFlagged ? 'replaced' : self::HTML, $plugin->afterToHtml($block, self::HTML));
+        $this->assertSame($expectFlagged, $block->hasData('csp_marker'));
+    }
+
+    public static function getFlagValues(): array
+    {
+        return [
+            'true' => [true, true],
+            'string 1' => ['1', true],
+            'integer 1' => [1, true],
+            'false' => [false, false],
+            'string 0' => ['0', false],
+            'empty string' => ['', false],
+            'null' => [null, false],
+        ];
+    }
+
+    public function testSkipsEmptyHtmlOfFlaggedBlock(): void
+    {
+        $this->replaceInlineScripts->expects($this->never())->method('replaceMarked');
+        $block = $this->getBlock('foo', ['csp_utilities' => true]);
+
+        $this->assertSame('', $this->getPlugin([])->afterToHtml($block, ''));
+    }
+
     public function testSetsMarkerOnAllowedBlock(): void
     {
         $block = $this->getBlock('foo');
