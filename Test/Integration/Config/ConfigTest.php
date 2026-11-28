@@ -27,4 +27,14 @@ class ConfigTest extends TestCase
         $this->assertSame('hash', $config->getInlineScriptMode());
         $this->assertTrue($config->generateHashes());
     }
+
+    /**
+     * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode foobar
+     */
+    public function testInvalidValueFallsBackToNonce()
+    {
+        $config = ObjectManager::getInstance()->get(Config::class);
+        $this->assertSame('nonce', $config->getInlineScriptMode());
+        $this->assertTrue($config->generateNonces());
+    }
 }
