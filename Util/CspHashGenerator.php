@@ -14,6 +14,7 @@ class CspHashGenerator
 
     public function generate(string $script): void
     {
+        $script = str_replace(["\r\n", "\r"], "\n", $script);
         $hash = base64_encode(hash('sha256', $script, true));
         $this->dynamicCollector->add(
             new FetchPolicy('script-src', false, [], [], false, false, false, [], [$hash => 'sha256'])

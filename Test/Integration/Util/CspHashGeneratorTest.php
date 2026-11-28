@@ -49,6 +49,14 @@ class CspHashGeneratorTest extends TestCase
         $this->assertContains($hash, $this->getScriptSrcHashes());
     }
 
+    public function testAddsHashOfNormalizedLineEndings()
+    {
+        ObjectManager::getInstance()->get(CspHashGenerator::class)->generate("console.log('crlf');\r\nconsole.log('end');");
+
+        $hash = base64_encode(hash('sha256', "console.log('crlf');\nconsole.log('end');", true));
+        $this->assertContains($hash, $this->getScriptSrcHashes());
+    }
+
     /**
      * @return string[]
      */
