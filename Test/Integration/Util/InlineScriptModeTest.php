@@ -3,6 +3,7 @@
 namespace Yireo\CspUtilities\Test\Integration\Util;
 
 use Magento\Framework\App\ObjectManager;
+use Magento\Framework\View\Layout;
 use Magento\Framework\View\Layout\Element;
 use Magento\Framework\View\LayoutFactory;
 use Magento\Framework\View\LayoutInterface;
@@ -74,6 +75,10 @@ class InlineScriptModeTest extends TestCase
     private function createLayout(bool $cacheable): LayoutInterface
     {
         $layout = ObjectManager::getInstance()->get(LayoutFactory::class)->create();
+        if (false === $layout instanceof Layout) {
+            $this->fail('Layout is not an instance of ' . Layout::class);
+        }
+
         $layout->setXml(simplexml_load_string(
             '<layout><container name="csp_utilities_container">'
             . '<block class="Magento\Framework\View\Element\Text" name="csp_utilities_block"'

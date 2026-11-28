@@ -19,7 +19,11 @@ class AddCspInlineScriptsTest extends TestCase
 {
     protected function tearDown(): void
     {
-        ObjectManager::getInstance()->removeSharedInstance(AddCspInlineScripts::class);
+        $objectManager = ObjectManager::getInstance();
+        if (method_exists($objectManager, 'removeSharedInstance')) {
+            $objectManager->removeSharedInstance(AddCspInlineScripts::class);
+        }
+
         $this->resetPluginInstances();
     }
 
@@ -86,6 +90,10 @@ class AddCspInlineScriptsTest extends TestCase
     public function testAddsNoncesToAllInlineScriptsOfAllowlistedBlock()
     {
         $objectManager = ObjectManager::getInstance();
+        if (false === method_exists($objectManager, 'addSharedInstance')) {
+            $this->markTestSkipped('The object manager of the TestFramework is required');
+        }
+
         $plugin = $objectManager->create(AddCspInlineScripts::class, ['allowedBlocks' => ['csp_utilities_allowlisted']]);
         $objectManager->addSharedInstance($plugin, AddCspInlineScripts::class);
         $this->resetPluginInstances();
