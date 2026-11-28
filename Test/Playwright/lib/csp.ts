@@ -11,7 +11,15 @@ export const fixtureScripts = {
     textJavascript: 'cspUtilitiesTextJavascript',
     bodyMarkup: 'cspUtilitiesBodyMarkup',
     flagged: 'cspUtilitiesFlagged',
+    multiline: 'cspUtilitiesMultiline',
+    crlf: 'cspUtilitiesCrlf',
+    allowlisted: 'cspUtilitiesAllowlisted',
 };
+
+/**
+ * A marker attribute with a token of the current request, which must never end up in the delivered HTML
+ */
+export const requestMarkerPattern = /data-csp-utilities\s*=\s*["']?[a-f0-9]{32}/i;
 
 /**
  * Rendered through ReplaceInlineScripts, but without the marker of the current request, so CSP must block them

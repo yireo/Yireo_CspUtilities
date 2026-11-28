@@ -5,3 +5,4 @@
 /hersir-additional.sh export-ignore
 /MODULE.json export-ignore
 /Test export-ignore
+/Test/Fixture/CspUtilitiesTestFixture/view/frontend/templates/crlf-script.phtml -text

@@ -15,3 +15,7 @@ $token = $escaper->escapeHtmlAttr($block->getCspMarker()->getToken());
 <script data-csp-utilities="<?= $token ?>">window.cspUtilitiesBodyMarkup = '<script src="/csp-utilities.js"><\/script>'; document.body.dataset.cspUtilitiesBodyMarkup = 'executed';</script>
 <script>document.body.dataset.cspUtilitiesUnmarked = 'executed';</script>
 <script data-csp-utilities="forged">document.body.dataset.cspUtilitiesForged = 'executed';</script>
+<script data-csp-utilities="<?= $token ?>">
+    window.cspUtilitiesMultiline = 'multiline';
+    document.body.dataset.cspUtilitiesMultiline = 'executed';
+</script>

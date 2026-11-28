@@ -17,6 +17,7 @@ import {
     unprocessedScript,
     unmarkedScripts,
     sha256,
+    requestMarkerPattern,
     InlineScriptMode,
 } from './csp';
 
@@ -81,7 +82,47 @@ export function defineCspUtilitiesTests(theme: string) {
         expect(secondNonce).not.toBe(firstNonce);
     });
 
+    test('hashes inline scripts with CRLF line endings like the browser in hash mode', async function ({page}) {
+        await configureCsp(page, 'hash', theme);
+        const response = await openHomepage(page);
+        const scriptSrc = await getEnforcedScriptSrc(response);
+
+        expect(await response.text(), 'CRLF line endings of the fixture script').toMatch(/\r\n\s*window\.cspUtilitiesCrlf = /);
+
+        const script = await getFixtureScript(page, fixtureScripts.crlf);
+        expect(script.content).not.toContain('\r');
+        expect(scriptSrc).toContain(`'sha256-${sha256(script.content)}'`);
+        await expectScriptExecuted(page, fixtureScripts.crlf);
+    });
+
     for (const mode of modes) {
+        test(`never leaks the marker of the current request in ${mode} mode`, async function ({page}) {
+            await configureCsp(page, mode, theme);
+            const response = await openHomepage(page);
+
+            expect(await response.text()).not.toMatch(requestMarkerPattern);
+            for (const datasetKey of Object.values(fixtureScripts)) {
+                expect((await getFixtureScript(page, datasetKey)).marker, `Marker of ${datasetKey}`).toBeNull();
+            }
+        });
+
+        test(`adds a nonce or hash to inline scripts of allowlisted blocks in ${mode} mode`, async function ({page}) {
+            await configureCsp(page, mode, theme);
+            const response = await openUncacheablePage(page);
+            const scriptSrc = await getEnforcedScriptSrc(response);
+
+            const script = await getFixtureScript(page, fixtureScripts.allowlisted);
+            if (mode === 'nonce') {
+                expect(script.nonce).not.toBe('');
+                expect(scriptSrc).toContain(`'nonce-${script.nonce}'`);
+            } else {
+                expect(script.nonce).toBe('');
+                expect(scriptSrc).toContain(`'sha256-${sha256(script.content)}'`);
+            }
+
+            await expectScriptExecuted(page, fixtureScripts.allowlisted);
+        });
+
         test(`leaves script markup inside an inline script body untouched in ${mode} mode`, async function ({page}) {
             await configureCsp(page, mode, theme);
             await openHomepage(page);

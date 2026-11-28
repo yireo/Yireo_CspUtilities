@@ -11,6 +11,14 @@
                     <argument name="csp_utilities" xsi:type="boolean">true</argument>
                 </arguments>
             </block>
+            <block name="yireo_csp_utilities_test_fixture.crlf_script"
+                   template="Yireo_CspUtilitiesTestFixture::crlf-script.phtml">
+                <arguments>
+                    <argument name="csp_utilities" xsi:type="boolean">true</argument>
+                </arguments>
+            </block>
+            <block name="yireo_csp_utilities_test_fixture.allowlisted_script"
+                   template="Yireo_CspUtilitiesTestFixture::allowlisted-script.phtml"/>
             <block name="yireo_csp_utilities_test_fixture.unprocessed_script"
                    template="Yireo_CspUtilitiesTestFixture::unprocessed-script.phtml"/>
         </referenceContainer>
