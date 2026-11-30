@@ -26,6 +26,8 @@ bin/magento module:enable Yireo_CspUtilities
   - `nonce`: Generate CSP nonces for Yireo extensions. This is the default. On pages that are cached by the Full Page Cache, a nonce would be shared between visitors, so hashes are generated instead. With the built-in Full Page Cache and the module `Yireo_PageCacheCspNonceRegenerator`, nonces are still used, because that module regenerates nonces for cached pages. With Varnish, hashes are always used for cacheable pages;
   - `hash`: Generate CSP hashes for Yireo extensions. However, with this option, your HTTP headers could grow, which could lead into webserver limits;
 
+With the built-in Full Page Cache, the generated hashes are stored together with the cached page (in the internal header `X-Yireo-Csp-Hashes`, which is never sent to the browser) and added to the CSP policy again when the cached page is served. Without this, `Magento_Csp` would only render the policies collected during the current request, and the inline scripts of a cached page would be blocked.
+
 ### Marking inline scripts
 Only inline scripts that carry the marker of the current request are processed by `ReplaceInlineScripts::replaceMarked()`. The marker is a random token, generated per request, so that a script injected into the HTML (for instance, via a XSS vulnerability) never receives a valid nonce or hash. Once processed, the marker is removed again.
 
