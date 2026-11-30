@@ -2,7 +2,6 @@
 
 namespace Yireo\CspUtilities\Test\Unit\Plugin;
 
-use Laminas\Http\Headers;
 use Magento\Framework\App\PageCache\Kernel;
 use Magento\Framework\App\Response\Http as HttpResponse;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -91,12 +90,9 @@ class PageCacheKernelPluginTest extends TestCase
 
     private function getResponse(): HttpResponse
     {
-        $response = $this->getMockBuilder(HttpResponse::class)
+        return $this->getMockBuilder(HttpResponse::class)
             ->disableOriginalConstructor()
             ->onlyMethods([])
             ->getMock();
-        $response->setHeaders(new Headers());
-
-        return $response;
     }
 }
