@@ -3,6 +3,8 @@
 namespace Yireo\CspUtilities\Test\Integration\Util;
 
 use Magento\Framework\App\ObjectManager;
+use Magento\Framework\App\Request\Http as HttpRequest;
+use Magento\Framework\App\RequestInterface;
 use Magento\Framework\View\Layout;
 use Magento\Framework\View\Layout\Element;
 use Magento\Framework\View\LayoutFactory;
@@ -17,6 +19,7 @@ class InlineScriptModeTest extends TestCase
 {
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode nonce
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      * @magentoCache full_page disabled
      */
     public function testUsesNoncesWithoutFullPageCache()
@@ -26,6 +29,7 @@ class InlineScriptModeTest extends TestCase
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode nonce
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      * @magentoCache full_page enabled
      */
     public function testUsesHashesOnCacheablePage()
@@ -35,6 +39,7 @@ class InlineScriptModeTest extends TestCase
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode nonce
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      * @magentoCache full_page enabled
      */
     public function testUsesNoncesOnUncacheablePage()
@@ -44,6 +49,7 @@ class InlineScriptModeTest extends TestCase
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode nonce
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      * @magentoConfigFixture default/system/full_page_cache/caching_application 2
      * @magentoCache full_page enabled
      */
@@ -54,11 +60,51 @@ class InlineScriptModeTest extends TestCase
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode hash
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      * @magentoCache full_page disabled
      */
     public function testUsesHashesInHashMode()
     {
         $this->assertMode($this->getInlineScriptMode($this->createLayout(false)), false, true);
+    }
+
+    /**
+     * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode nonce
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 1
+     * @magentoCache full_page enabled
+     */
+    public function testUsesNoHashesOnCacheablePageAllowingInlineScripts()
+    {
+        $inlineScriptMode = $this->getInlineScriptMode($this->createLayout(true));
+        $this->assertTrue($inlineScriptMode->allowsInlineScripts());
+        $this->assertMode($inlineScriptMode, false, false);
+    }
+
+    /**
+     * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode hash
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 1
+     * @magentoCache full_page disabled
+     */
+    public function testUsesNoHashesInHashModeAllowingInlineScripts()
+    {
+        $this->assertMode($this->getInlineScriptMode($this->createLayout(false)), false, false);
+    }
+
+    /**
+     * @magentoAppIsolation enabled
+     * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode hash
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 1
+     * @magentoCache full_page disabled
+     */
+    public function testUsesHashesOnCheckoutDisallowingInlineScripts()
+    {
+        $request = ObjectManager::getInstance()->get(RequestInterface::class);
+        $this->assertInstanceOf(HttpRequest::class, $request);
+        $request->setRouteName('checkout')->setControllerName('index')->setActionName('index');
+
+        $inlineScriptMode = $this->getInlineScriptMode($this->createLayout(false));
+        $this->assertFalse($inlineScriptMode->allowsInlineScripts());
+        $this->assertMode($inlineScriptMode, false, true);
     }
 
     private function assertMode(InlineScriptMode $inlineScriptMode, bool $expectNonces, bool $expectHashes): void

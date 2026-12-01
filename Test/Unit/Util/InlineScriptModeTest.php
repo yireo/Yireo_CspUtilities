@@ -2,6 +2,9 @@
 
 namespace Yireo\CspUtilities\Test\Unit\Util;
 
+use Magento\Csp\Model\Collector\ConfigCollector;
+use Magento\Csp\Model\Policy\FetchPolicy;
+use Magento\Csp\Model\Policy\FlagPolicy;
 use Magento\Framework\App\Cache\StateInterface as CacheState;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Module\Manager as ModuleManager;
@@ -22,7 +25,8 @@ class InlineScriptModeTest extends TestCase
         int $cachingApplication,
         bool $nonceRegenerator,
         bool $expectNonces,
-        bool $expectHashes
+        bool $expectHashes,
+        bool $inlineAllowed = false
     ): void {
         $config = $this->createMock(Config::class);
         $config->method('generateNonces')->willReturn($mode === 'nonce');
@@ -44,7 +48,14 @@ class InlineScriptModeTest extends TestCase
         $layout = $this->createMock(LayoutInterface::class);
         $layout->method('isCacheable')->willReturn($cacheableLayout);
 
-        $inlineScriptMode = new InlineScriptMode($config, $cacheState, $scopeConfig, $moduleManager, $layout);
+        $inlineScriptMode = new InlineScriptMode(
+            $config,
+            $cacheState,
+            $scopeConfig,
+            $moduleManager,
+            $layout,
+            $this->createConfigCollector([$this->createScriptPolicy($inlineAllowed)])
+        );
 
         $this->assertSame($expectNonces, $inlineScriptMode->useNonces(), 'Nonces');
         $this->assertSame($expectHashes, $inlineScriptMode->useHashes(), 'Hashes');
@@ -61,6 +72,73 @@ class InlineScriptModeTest extends TestCase
             'nonce on Varnish cached page with regenerator' => ['nonce', true, true, 2, true, false, true],
             'hash without FPC' => ['hash', false, true, 1, false, false, true],
             'hash on cached page' => ['hash', true, true, 2, false, false, true],
+            'nonce without FPC allowing inline' => ['nonce', false, true, 1, false, true, false, true],
+            'nonce on cached page allowing inline' => ['nonce', true, true, 1, false, false, false, true],
+            'nonce on Varnish cached page allowing inline' => ['nonce', true, true, 2, false, false, false, true],
+            'hash without FPC allowing inline' => ['hash', false, true, 1, false, false, false, true],
+            'hash on cached page allowing inline' => ['hash', true, true, 2, false, false, false, true],
         ];
+    }
+
+    /**
+     * @dataProvider getPolicySamples
+     */
+    public function testAllowsInlineScripts(array $policies, bool $expected): void
+    {
+        $inlineScriptMode = new InlineScriptMode(
+            $this->createMock(Config::class),
+            $this->createMock(CacheState::class),
+            $this->createMock(ScopeConfigInterface::class),
+            $this->createMock(ModuleManager::class),
+            $this->createMock(LayoutInterface::class),
+            $this->createConfigCollector($policies)
+        );
+
+        $this->assertSame($expected, $inlineScriptMode->allowsInlineScripts());
+    }
+
+    public static function getPolicySamples(): array
+    {
+        return [
+            'no policies' => [[], false],
+            'no script-src' => [[self::createPolicy('style-src', true), new FlagPolicy('upgrade-insecure-requests')], false],
+            'script-src disallowing inline' => [[self::createPolicy('style-src', true), self::createPolicy('script-src', false)], false],
+            'script-src allowing inline' => [[self::createPolicy('style-src', false), self::createPolicy('script-src', true)], true],
+        ];
+    }
+
+    public function testHashModeIsSkippedWhenInlineScriptsAreAllowed(): void
+    {
+        $config = $this->createMock(Config::class);
+        $config->expects($this->never())->method('generateHashes');
+
+        $inlineScriptMode = new InlineScriptMode(
+            $config,
+            $this->createMock(CacheState::class),
+            $this->createMock(ScopeConfigInterface::class),
+            $this->createMock(ModuleManager::class),
+            $this->createMock(LayoutInterface::class),
+            $this->createConfigCollector([$this->createScriptPolicy(true)])
+        );
+
+        $this->assertFalse($inlineScriptMode->useHashes());
+    }
+
+    private function createConfigCollector(array $policies): ConfigCollector
+    {
+        $configCollector = $this->createMock(ConfigCollector::class);
+        $configCollector->method('collect')->willReturn($policies);
+
+        return $configCollector;
+    }
+
+    private function createScriptPolicy(bool $inlineAllowed): FetchPolicy
+    {
+        return self::createPolicy('script-src', $inlineAllowed);
+    }
+
+    private static function createPolicy(string $id, bool $inlineAllowed): FetchPolicy
+    {
+        return new FetchPolicy($id, false, [], [], true, $inlineAllowed);
     }
 }

@@ -12,6 +12,11 @@
             name="Yireo_CspUtilities::restoreCachedCspHashes"
             type="Yireo\CspUtilities\Plugin\PageCacheKernelPlugin"/>
     </type>
+    <type name="Yireo\CspUtilities\Util\InlineScriptMode">
+        <arguments>
+            <argument name="configCollector" xsi:type="object">Magento\Csp\Model\Collector\ConfigCollector\Proxy</argument>
+        </arguments>
+    </type>
     <!--
     <type name="Yireo\CspUtilities\Plugin\AddCspInlineScripts">
         <arguments>

@@ -37,6 +37,7 @@ class AddCspInlineScriptsTest extends TestCase
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode nonce
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      * @magentoCache full_page disabled
      */
     public function testAddsNonceToMarkedScriptOfFlaggedBlock()
@@ -55,6 +56,7 @@ class AddCspInlineScriptsTest extends TestCase
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode hash
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      */
     public function testAddsHashOfMarkedScriptOfFlaggedBlock()
     {
@@ -71,6 +73,7 @@ class AddCspInlineScriptsTest extends TestCase
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode nonce
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      * @magentoCache full_page disabled
      */
     public function testSkipsUnflaggedBlock()
@@ -85,6 +88,7 @@ class AddCspInlineScriptsTest extends TestCase
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode nonce
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      * @magentoCache full_page disabled
      */
     public function testAddsNoncesToAllInlineScriptsOfAllowlistedBlock()

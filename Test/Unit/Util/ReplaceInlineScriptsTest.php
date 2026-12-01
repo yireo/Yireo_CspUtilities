@@ -197,6 +197,29 @@ class ReplaceInlineScriptsTest extends TestCase
         $this->assertSame('<script>var a = 1;</script>', $this->getReplaceInlineScripts()->replaceMarked($html));
     }
 
+    public function testSkipsHashWithInvalidNonceWhenInlineScriptsAreAllowed(): void
+    {
+        $this->setMode(true, false);
+        $this->inlineScriptMode->method('allowsInlineScripts')->willReturn(true);
+        $this->cspNonceGenerator->method('getNonce')->willReturn('');
+        $this->cspHashGenerator->expects($this->never())->method('generate');
+
+        $html = '<script ' . $this->marker() . '>var a = 1;</script>';
+        $this->assertSame('<script>var a = 1;</script>', $this->getReplaceInlineScripts()->replaceMarked($html));
+    }
+
+    public function testDeterminesModeOncePerCall(): void
+    {
+        $this->inlineScriptMode->expects($this->once())->method('useNonces')->willReturn(false);
+        $this->inlineScriptMode->expects($this->once())->method('useHashes')->willReturn(true);
+        $this->cspHashGenerator->expects($this->exactly(3))->method('generate');
+
+        $html = '<script ' . $this->marker() . '>var a = 1;</script>'
+            . '<script ' . $this->marker() . '>var b = 2;</script>'
+            . '<script ' . $this->marker() . '>var c = 3;</script>';
+        $this->getReplaceInlineScripts()->replaceMarked($html);
+    }
+
     public function testSkipsHtmlWithMarkerOutsideScripts(): void
     {
         $this->setMode(true, true);
@@ -334,8 +357,9 @@ class ReplaceInlineScriptsTest extends TestCase
 
     public function testReplaceScriptsWithEmptyListKeepsHtml(): void
     {
-        $this->setMode(true, true);
         $this->cspNonceGenerator->expects($this->never())->method('getNonce');
+        $this->inlineScriptMode->expects($this->never())->method('useNonces');
+        $this->inlineScriptMode->expects($this->never())->method('useHashes');
 
         $html = '<script>var a = 1;</script>';
         $this->assertSame($html, $this->getReplaceInlineScripts()->replaceScripts($html, []));

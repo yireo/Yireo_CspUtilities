@@ -64,6 +64,12 @@ class ReplaceInlineScripts
      */
     public function replaceScripts(string $html, array $scripts): string
     {
+        if ($scripts === []) {
+            return $html;
+        }
+
+        $useNonces = $this->inlineScriptMode->useNonces();
+        $useHashes = $this->inlineScriptMode->useHashes();
         foreach ($scripts as $script) {
             if (empty($script) || false === str_contains($html, $script)) {
                 continue;
@@ -75,13 +81,13 @@ class ReplaceInlineScripts
             }
 
             $newOpeningTag = $this->removeMarker($openingTag);
-            $useHash = $this->inlineScriptMode->useHashes();
-            if ($this->inlineScriptMode->useNonces()) {
+            $useHash = $useHashes;
+            if ($useNonces) {
                 $nonce = $this->getValidNonce();
                 if ($nonce !== '') {
                     $newOpeningTag = '<script nonce="' . $nonce . '"' . substr($newOpeningTag, 7);
                 } else {
-                    $useHash = true;
+                    $useHash = false === $this->inlineScriptMode->allowsInlineScripts();
                 }
             }
 

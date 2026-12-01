@@ -23,6 +23,7 @@ class ReplaceInlineScriptsTest extends TestCase
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode nonce
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      * @magentoCache full_page disabled
      */
     public function testAddsNoncesToMarkedScriptsInNonceMode()
@@ -45,6 +46,7 @@ class ReplaceInlineScriptsTest extends TestCase
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode nonce
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      * @magentoCache full_page disabled
      */
     public function testAddsNonceOnlyToOpeningTagInNonceMode()
@@ -61,6 +63,7 @@ class ReplaceInlineScriptsTest extends TestCase
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode nonce
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      * @magentoCache full_page disabled
      */
     public function testKeepsExistingNonceAndAddsNoHashesInNonceMode()
@@ -79,6 +82,7 @@ class ReplaceInlineScriptsTest extends TestCase
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode nonce
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      * @magentoCache full_page enabled
      */
     public function testFallsBackToHashesOnCacheablePagesInNonceMode()
@@ -92,6 +96,7 @@ class ReplaceInlineScriptsTest extends TestCase
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode hash
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      */
     public function testSkipsNonJavaScriptInHashMode()
     {
@@ -110,6 +115,7 @@ class ReplaceInlineScriptsTest extends TestCase
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode hash
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      */
     public function testSkipsUnmarkedScriptsInHashMode()
     {
@@ -122,6 +128,7 @@ class ReplaceInlineScriptsTest extends TestCase
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode hash
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      * @dataProvider getScripts
      */
     public function testAddsHashesInHashMode(string $openingTag, string $script)
@@ -147,6 +154,7 @@ class ReplaceInlineScriptsTest extends TestCase
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode hash
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      */
     public function testDeprecatedReplaceAddsHashesOfUnmarkedScripts()
     {
@@ -159,6 +167,7 @@ class ReplaceInlineScriptsTest extends TestCase
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode nonce
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
      * @magentoCache full_page disabled
      */
     public function testFallsBackToHashesWithoutNonceInNonceMode()
