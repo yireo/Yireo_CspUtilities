@@ -36,6 +36,6 @@
     "tests": {
         "unit": 86,
         "integration": 41,
-        "functional": 34
+        "functional": 0
     }
 }
