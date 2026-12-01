@@ -7,7 +7,6 @@ use Magento\Csp\Model\Collector\DynamicCollector;
 use Magento\Csp\Model\Policy\FetchPolicy;
 use Magento\Framework\App\CacheInterface;
 use Magento\Framework\App\ObjectManager;
-use Magento\Framework\Serialize\SerializerInterface;
 use PHPUnit\Framework\TestCase;
 use Yireo\CspUtilities\Util\CspHashGenerator;
 use Yireo\CspUtilities\Util\ReplaceInlineScripts;
@@ -35,7 +34,7 @@ class BlockCacheHashesTest extends TestCase
         $this->assertSame([], $this->getHashes($dynamicCollector));
 
         $this->getBlockCache($dynamicCollector)->save('<p>block</p>', 'csp_utilities_block');
-        $this->assertNotContains($this->hash(), $this->getCachedHashes());
+        $this->assertNotContains($this->hash(), $this->restoreHashes());
     }
 
     /**
@@ -48,11 +47,7 @@ class BlockCacheHashesTest extends TestCase
         $this->assertContains($this->hash(), $this->getHashes($dynamicCollector));
 
         $this->getBlockCache($dynamicCollector)->save('<p>block</p>', 'csp_utilities_block');
-        $this->assertContains($this->hash(), $this->getCachedHashes());
-
-        $restoringCollector = ObjectManager::getInstance()->create(DynamicCollector::class);
-        $this->assertSame('<p>block</p>', $this->getBlockCache($restoringCollector)->load('csp_utilities_block'));
-        $this->assertContains($this->hash(), $this->getHashes($restoringCollector));
+        $this->assertContains($this->hash(), $this->restoreHashes());
     }
 
     private function renderScript(): DynamicCollector
@@ -88,26 +83,18 @@ class BlockCacheHashesTest extends TestCase
     }
 
     /**
+     * Load the cached block on another page, like Magento does for every block_html cache hit
+     *
      * @return string[]
      */
-    private function getCachedHashes(): array
+    private function restoreHashes(): array
     {
         $this->assertNotNull($this->cachedData, 'Block was not saved');
 
-        $hashes = [];
-        try {
-            $data = ObjectManager::getInstance()->get(SerializerInterface::class)->unserialize($this->cachedData);
-        } catch (\InvalidArgumentException $exception) {
-            return $hashes;
-        }
+        $dynamicCollector = ObjectManager::getInstance()->create(DynamicCollector::class);
+        $this->assertSame('<p>block</p>', $this->getBlockCache($dynamicCollector)->load('csp_utilities_block'));
 
-        foreach (is_array($data) ? ($data['policies'] ?? []) : [] as $policy) {
-            if ($policy['id'] === 'script-src') {
-                $hashes = array_merge($hashes, array_keys($policy['hashes']));
-            }
-        }
-
-        return $hashes;
+        return $this->getHashes($dynamicCollector);
     }
 
     /**
