@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 01 December 2026
+### Fixed
+- Inline scripts of pages served from the built-in Full Page Cache were blocked, because their CSP hashes were lost on a cache hit
+- CSP hashes of cached `block_html` blocks piled up in the `script-src` header of other pages (like the checkout) until the header got too large for the proxy (#3, #4); run `bin/magento cache:clean block_html` after upgrading to remove old entries
+- Pages whose `script-src` allows `'unsafe-inline'` no longer generate CSP hashes
+- Scripts with Windows (CRLF) line endings were blocked in hash mode
+- On Magento 2.4.6 (no `CspNonceProvider`), nonce mode now falls back to hashes instead of leaving marked scripts blocked
+
 ## [1.1.0] - 25 November 2026
 ### Added
 - Blocks can opt in via the `csp_utilities` block argument: only inline scripts carrying the per-request marker of the new `CspMarker` ViewModel then receive a nonce or hash (`ReplaceInlineScripts::replaceMarked()`)
