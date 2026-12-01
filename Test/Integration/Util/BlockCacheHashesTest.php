@@ -173,6 +173,7 @@ class BlockCacheHashesTest extends TestCase
             $cacheKey . '_' . uniqid(),
             ['data' => ['cache_key' => $cacheKey, 'cache_lifetime' => 3600]]
         );
+        assert($block instanceof ListText);
         $this->cacheKeys[] = $block->getCacheKey();
 
         return $block;
@@ -180,11 +181,14 @@ class BlockCacheHashesTest extends TestCase
 
     private function createFlaggedBlock(): AbstractBlock
     {
-        return $this->getLayout()->createBlock(
+        $block = $this->getLayout()->createBlock(
             InlineScriptBlock::class,
             'yireo_csp_utilities_flagged_' . uniqid(),
             ['data' => ['csp_utilities' => true]]
         );
+        assert($block instanceof AbstractBlock);
+
+        return $block;
     }
 
     private function addFlaggedChild(AbstractBlock $parent): void
