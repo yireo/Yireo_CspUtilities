@@ -55,7 +55,7 @@ The method `ReplaceInlineScripts::replace()` is deprecated: It adds a nonce or h
 
 Only inline scripts are processed: Scripts with a `src` attribute, a `nonce` attribute or a non-JavaScript `type` are skipped, so that a nonce never bypasses the host whitelist of the CSP `script-src` directive.
 
-Blocks of which the output is cached in the `block_html` cache (via `cache_lifetime`) are not supported, because the cached output would contain the marker of an earlier request.
+Flagged blocks can be cached in the `block_html` cache (via `cache_lifetime`): Before the output is saved in the cache, the marker of the current request is replaced by a signature of the script (a HMAC with the Magento crypt key). When the block is loaded from the cache, scripts with a valid signature receive a fresh nonce or hash, while all other markers are stripped. Nonces are never stored in the cache. After changing the crypt key, existing signatures are no longer valid, so flush the `block_html` cache as well. Blocks that call `ReplaceInlineScripts::replaceMarked()` themselves can use `ReplaceInlineScripts::replaceMarkedOrSigned()` instead, to support the `block_html` cache.
 
 Callers that already determined which scripts are trusted (for instance, by comparing them with the scripts in the template file) can pass these scripts to `ReplaceInlineScripts::replaceScripts()` directly, without a marker.
 
