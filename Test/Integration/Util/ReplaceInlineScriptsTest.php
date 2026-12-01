@@ -6,6 +6,7 @@ use Magento\Csp\Model\Collector\DynamicCollector;
 use Magento\Csp\Model\Policy\FetchPolicy;
 use Magento\Framework\App\ObjectManager;
 use PHPUnit\Framework\TestCase;
+use Yireo\CspUtilities\Collector\HashCollector;
 use Yireo\CspUtilities\Util\CspNonceGenerator;
 use Yireo\CspUtilities\Util\ReplaceInlineScripts;
 use Yireo\CspUtilities\ViewModel\CspMarker;
@@ -228,7 +229,11 @@ class ReplaceInlineScriptsTest extends TestCase
     private function getScriptSrcPolicies(): array
     {
         $policies = [];
-        foreach (ObjectManager::getInstance()->get(DynamicCollector::class)->collect() as $policy) {
+        $objectManager = ObjectManager::getInstance();
+        $collected = $objectManager->get(HashCollector::class)->collect(
+            $objectManager->get(DynamicCollector::class)->collect()
+        );
+        foreach ($collected as $policy) {
             if ($policy instanceof FetchPolicy && $policy->getId() === 'script-src') {
                 $policies[] = $policy;
             }

@@ -2,27 +2,125 @@
 
 namespace Yireo\CspUtilities\Test\Integration\Util;
 
-use Magento\Csp\Model\BlockCache;
 use Magento\Csp\Model\Collector\DynamicCollector;
 use Magento\Csp\Model\Policy\FetchPolicy;
 use Magento\Framework\App\CacheInterface;
 use Magento\Framework\App\ObjectManager;
+use Magento\Framework\Interception\PluginListInterface;
+use Magento\Framework\View\Element\AbstractBlock;
+use Magento\Framework\View\Element\Text\ListText;
+use Magento\Framework\View\LayoutInterface;
 use PHPUnit\Framework\TestCase;
+use Yireo\CspUtilities\Collector\HashCollector;
+use Yireo\CspUtilities\Plugin\AddCspInlineScripts;
+use Yireo\CspUtilities\Plugin\BlockCachePlugin;
+use Yireo\CspUtilities\Plugin\BlockCacheScopePlugin;
+use Yireo\CspUtilities\Test\Integration\Stub\InlineScriptBlock;
+use Yireo\CspUtilities\Util\BlockCacheScopes;
 use Yireo\CspUtilities\Util\CspHashGenerator;
 use Yireo\CspUtilities\Util\ReplaceInlineScripts;
-use Yireo\CspUtilities\ViewModel\CspMarker;
 
 /**
- * Magento\Csp\Model\BlockCache stores all collected policies with every cached block and restores them on load,
- * so hashes of a page allowing inline scripts must never be collected (GitHub issue #3)
+ * Magento\Csp\Model\BlockCache stores all policies of DynamicCollector with every cached block and restores them on
+ * load, so the hashes of this module must be stored per block instead (GitHub issues #3 and #4)
  *
  * @magentoAppArea frontend
+ * @magentoCache block_html enabled
  */
 class BlockCacheHashesTest extends TestCase
 {
-    private const SCRIPT = "console.log('block-cache-hashes');";
+    private const PLAIN_SCRIPT = '<script>console.log(\'plain\');</script>';
 
-    private ?string $cachedData = null;
+    /**
+     * @var string[]
+     */
+    private array $cacheKeys = [];
+
+    private string $testId = '';
+
+    protected function setUp(): void
+    {
+        if (!method_exists(ObjectManager::getInstance(), 'removeSharedInstance')) {
+            $this->markTestSkipped('Shared instances can not be reset');
+        }
+
+        $this->testId = bin2hex(random_bytes(6));
+        $this->startRequest();
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->cacheKeys as $cacheKey) {
+            $this->getRawCache()->remove($cacheKey);
+        }
+
+        $this->startRequest();
+    }
+
+    /**
+     * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode hash
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
+     */
+    public function testRestoresHashOfChildWhenParentIsLoadedFromCache()
+    {
+        $parent = $this->createCachedBlock('parent');
+        $this->addFlaggedChild($parent);
+        $html = $parent->toHtml();
+        $this->assertStringContainsString('<script>' . InlineScriptBlock::MARKED_SCRIPT . '</script>', $html);
+        $this->assertContains($this->hash(), $this->getHashes());
+
+        $rawData = (string)$this->getRawCache()->load($parent->getCacheKey());
+        $this->assertSame(1, substr_count($rawData, $this->hash()), 'Hash must be stored once, in the header only');
+        $this->assertNotContains($this->hash(), $this->getCorePolicyHashes($rawData));
+
+        $this->startRequest();
+        $this->assertSame($html, $this->createCachedBlock('parent')->toHtml(), 'Block was not loaded from cache');
+        $this->assertContains($this->hash(), $this->getHashes());
+    }
+
+    /**
+     * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode hash
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
+     */
+    public function testDoesNotStoreHashesOfOtherBlocks()
+    {
+        $this->createFlaggedBlock()->toHtml();
+        $this->assertContains($this->hash(), $this->getHashes());
+
+        $block = $this->createCachedBlock('other');
+        $block->setText(self::PLAIN_SCRIPT);
+        $html = $block->toHtml();
+        $this->assertStringNotContainsString($this->hash(), (string)$this->getRawCache()->load($block->getCacheKey()));
+
+        $this->startRequest();
+        $this->assertSame($html, $this->createCachedBlock('other')->toHtml(), 'Block was not loaded from cache');
+        $this->assertNotContains($this->hash(), $this->getHashes());
+    }
+
+    /**
+     * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode hash
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
+     */
+    public function testCarriesHashOfCachedChildIntoCachedParent()
+    {
+        $outer = $this->createCachedBlock('outer');
+        $inner = $this->createCachedBlock('inner');
+        $this->getLayout()->setChild($outer->getNameInLayout(), $inner->getNameInLayout(), 'inner');
+        $this->addFlaggedChild($inner);
+        $html = $outer->toHtml();
+
+        $this->getRawCache()->remove($outer->getCacheKey());
+        $this->startRequest();
+        $outer = $this->createCachedBlock('outer');
+        $inner = $this->createCachedBlock('inner');
+        $this->getLayout()->setChild($outer->getNameInLayout(), $inner->getNameInLayout(), 'inner');
+        $this->assertSame($html, $outer->toHtml(), 'Inner block was not loaded from cache');
+        $this->assertContains($this->hash(), $this->getHashes());
+
+        $this->startRequest();
+        $this->assertSame($html, $this->createCachedBlock('outer')->toHtml(), 'Outer block was not loaded from cache');
+        $this->assertContains($this->hash(), $this->getHashes());
+    }
 
     /**
      * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode hash
@@ -30,80 +128,83 @@ class BlockCacheHashesTest extends TestCase
      */
     public function testStoresNoHashesWithCachedBlocksOnPageAllowingInlineScripts()
     {
-        $dynamicCollector = $this->renderScript();
-        $this->assertSame([], $this->getHashes($dynamicCollector));
+        $parent = $this->createCachedBlock('inline');
+        $this->addFlaggedChild($parent);
+        $parent->toHtml();
 
-        $this->getBlockCache($dynamicCollector)->save('<p>block</p>', 'csp_utilities_block');
-        $this->assertNotContains($this->hash(), $this->restoreHashes());
+        $this->assertNotContains($this->hash(), $this->getHashes());
+        $this->assertStringNotContainsString($this->hash(), (string)$this->getRawCache()->load($parent->getCacheKey()));
     }
 
     /**
-     * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode hash
-     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
+     * Simulate a new request by resetting all objects that hold hashes of this module
      */
-    public function testRestoresHashesOfCachedBlocksOnPageDisallowingInlineScripts()
-    {
-        $dynamicCollector = $this->renderScript();
-        $this->assertContains($this->hash(), $this->getHashes($dynamicCollector));
-
-        $this->getBlockCache($dynamicCollector)->save('<p>block</p>', 'csp_utilities_block');
-        $this->assertContains($this->hash(), $this->restoreHashes());
-    }
-
-    private function renderScript(): DynamicCollector
+    private function startRequest(): void
     {
         $objectManager = ObjectManager::getInstance();
-        $dynamicCollector = $objectManager->create(DynamicCollector::class);
-        $cspHashGenerator = $objectManager->create(CspHashGenerator::class, ['dynamicCollector' => $dynamicCollector]);
-        $replaceInlineScripts = $objectManager->create(
+        if (!method_exists($objectManager, 'removeSharedInstance')) {
+            return;
+        }
+
+        $classes = [
+            AddCspInlineScripts::class,
             ReplaceInlineScripts::class,
-            ['cspHashGenerator' => $cspHashGenerator]
-        );
+            CspHashGenerator::class,
+            BlockCacheScopes::class,
+            HashCollector::class,
+            BlockCachePlugin::class,
+            BlockCacheScopePlugin::class,
+        ];
+        foreach ($classes as $class) {
+            $objectManager->removeSharedInstance($class);
+        }
 
-        $marker = $objectManager->get(CspMarker::class)->getAttribute();
-        $html = $replaceInlineScripts->replaceMarked('<script ' . $marker . '>' . self::SCRIPT . '</script>');
-        $this->assertSame('<script>' . self::SCRIPT . '</script>', $html);
-
-        return $dynamicCollector;
+        $pluginList = $objectManager->get(PluginListInterface::class);
+        if (method_exists($pluginList, 'reset')) {
+            $pluginList->reset();
+        }
     }
 
-    private function getBlockCache(DynamicCollector $dynamicCollector): BlockCache
+    private function createCachedBlock(string $name): ListText
     {
-        $cache = $this->createMock(CacheInterface::class);
-        $cache->method('save')->willReturnCallback(function ($data) {
-            $this->cachedData = (string)$data;
-            return true;
-        });
-        $cache->method('load')->willReturnCallback(fn () => $this->cachedData ?? false);
-
-        return ObjectManager::getInstance()->create(
-            BlockCache::class,
-            ['cache' => $cache, 'dynamicCollector' => $dynamicCollector]
+        $cacheKey = 'yireo_csp_utilities_' . $name . '_' . $this->testId;
+        $block = $this->getLayout()->createBlock(
+            ListText::class,
+            $cacheKey . '_' . uniqid(),
+            ['data' => ['cache_key' => $cacheKey, 'cache_lifetime' => 3600]]
         );
+        $this->cacheKeys[] = $block->getCacheKey();
+
+        return $block;
+    }
+
+    private function createFlaggedBlock(): AbstractBlock
+    {
+        return $this->getLayout()->createBlock(
+            InlineScriptBlock::class,
+            'yireo_csp_utilities_flagged_' . uniqid(),
+            ['data' => ['csp_utilities' => true]]
+        );
+    }
+
+    private function addFlaggedChild(AbstractBlock $parent): void
+    {
+        $child = $this->createFlaggedBlock();
+        $this->getLayout()->setChild($parent->getNameInLayout(), $child->getNameInLayout(), 'flagged');
     }
 
     /**
-     * Load the cached block on another page, like Magento does for every block_html cache hit
-     *
      * @return string[]
      */
-    private function restoreHashes(): array
+    private function getHashes(): array
     {
-        $this->assertNotNull($this->cachedData, 'Block was not saved');
+        $objectManager = ObjectManager::getInstance();
+        $collected = $objectManager->get(HashCollector::class)->collect(
+            $objectManager->get(DynamicCollector::class)->collect()
+        );
 
-        $dynamicCollector = ObjectManager::getInstance()->create(DynamicCollector::class);
-        $this->assertSame('<p>block</p>', $this->getBlockCache($dynamicCollector)->load('csp_utilities_block'));
-
-        return $this->getHashes($dynamicCollector);
-    }
-
-    /**
-     * @return string[]
-     */
-    private function getHashes(DynamicCollector $dynamicCollector): array
-    {
         $hashes = [];
-        foreach ($dynamicCollector->collect() as $policy) {
+        foreach ($collected as $policy) {
             if ($policy instanceof FetchPolicy && $policy->getId() === 'script-src') {
                 $hashes = array_merge($hashes, array_keys($policy->getHashes()));
             }
@@ -112,8 +213,39 @@ class BlockCacheHashesTest extends TestCase
         return $hashes;
     }
 
+    /**
+     * @return string[]
+     */
+    private function getCorePolicyHashes(string $rawData): array
+    {
+        $data = @unserialize($rawData, ['allowed_classes' => false]);
+        if (!is_array($data) || !isset($data['policies'])) {
+            return [];
+        }
+
+        $hashes = [];
+        foreach ($data['policies'] as $policy) {
+            $hashes = array_merge($hashes, array_keys($policy['hashes'] ?? []));
+        }
+
+        return $hashes;
+    }
+
+    private function getRawCache(): CacheInterface
+    {
+        $cache = ObjectManager::getInstance()->get('configured_block_cache');
+        $this->assertInstanceOf(CacheInterface::class, $cache);
+
+        return $cache;
+    }
+
+    private function getLayout(): LayoutInterface
+    {
+        return ObjectManager::getInstance()->get(LayoutInterface::class);
+    }
+
     private function hash(): string
     {
-        return base64_encode(hash('sha256', self::SCRIPT, true));
+        return base64_encode(hash('sha256', InlineScriptBlock::MARKED_SCRIPT, true));
     }
 }

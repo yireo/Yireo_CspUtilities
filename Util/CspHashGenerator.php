@@ -2,9 +2,6 @@
 
 namespace Yireo\CspUtilities\Util;
 
-use Magento\Csp\Model\Collector\DynamicCollector;
-use Magento\Csp\Model\Policy\FetchPolicy;
-
 class CspHashGenerator
 {
     private const HASH_PATTERN = '#^[A-Za-z0-9+/]{43}=$#';
@@ -15,7 +12,7 @@ class CspHashGenerator
     private array $hashes = [];
 
     public function __construct(
-        private readonly DynamicCollector $dynamicCollector
+        private readonly BlockCacheScopes $blockCacheScopes
     ) {
     }
 
@@ -32,23 +29,21 @@ class CspHashGenerator
      */
     public function addHashes(array $hashes): void
     {
-        $policyHashes = [];
+        $validHashes = [];
         foreach ($hashes as $hash) {
             if (false === (bool)preg_match(self::HASH_PATTERN, (string)$hash)) {
                 continue;
             }
 
-            $policyHashes[$hash] = 'sha256';
+            $validHashes[] = (string)$hash;
             $this->hashes[$hash] = true;
         }
 
-        if (empty($policyHashes)) {
+        if (empty($validHashes)) {
             return;
         }
 
-        $this->dynamicCollector->add(
-            new FetchPolicy('script-src', false, [], [], false, false, false, [], $policyHashes)
-        );
+        $this->blockCacheScopes->add($validHashes);
     }
 
     /**

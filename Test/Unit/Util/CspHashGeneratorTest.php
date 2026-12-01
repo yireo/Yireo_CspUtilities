@@ -2,9 +2,8 @@
 
 namespace Yireo\CspUtilities\Test\Unit\Util;
 
-use Magento\Csp\Model\Collector\DynamicCollector;
-use Magento\Csp\Model\Policy\FetchPolicy;
 use PHPUnit\Framework\TestCase;
+use Yireo\CspUtilities\Util\BlockCacheScopes;
 use Yireo\CspUtilities\Util\CspHashGenerator;
 
 class CspHashGeneratorTest extends TestCase
@@ -35,7 +34,7 @@ class CspHashGeneratorTest extends TestCase
 
     public function testRemembersGeneratedHashesOnce(): void
     {
-        $generator = new CspHashGenerator($this->createMock(DynamicCollector::class));
+        $generator = new CspHashGenerator(new BlockCacheScopes());
         $generator->generate('a;');
         $generator->generate('b;');
         $generator->generate('a;');
@@ -46,22 +45,23 @@ class CspHashGeneratorTest extends TestCase
     public function testAddsOnlyValidHashes(): void
     {
         $valid = $this->hash('a;');
-        $fetchPolicy = new FetchPolicy('script-src', false, [], [], false, false, false, [], [$valid => 'sha256']);
+        $blockCacheScopes = new BlockCacheScopes();
+        $blockCacheScopes->open(1);
 
-        $dynamicCollector = $this->createMock(DynamicCollector::class);
-        $dynamicCollector->expects($this->once())->method('add')->with($fetchPolicy);
-
-        $generator = new CspHashGenerator($dynamicCollector);
+        $generator = new CspHashGenerator($blockCacheScopes);
         $generator->addHashes([$valid, '', "'unsafe-inline'", 'abc', $valid . "' 'unsafe-inline"]);
         $this->assertSame([$valid], $generator->getHashes());
+        $this->assertSame([$valid], $blockCacheScopes->getCurrentHashes());
     }
 
     public function testAddsNothingWithoutValidHashes(): void
     {
-        $dynamicCollector = $this->createMock(DynamicCollector::class);
-        $dynamicCollector->expects($this->never())->method('add');
+        $blockCacheScopes = $this->createMock(BlockCacheScopes::class);
+        $blockCacheScopes->expects($this->never())->method('add');
 
-        (new CspHashGenerator($dynamicCollector))->addHashes(['', 'foo']);
+        $generator = new CspHashGenerator($blockCacheScopes);
+        $generator->addHashes(['', 'foo']);
+        $this->assertSame([], $generator->getHashes());
     }
 
     private function hash(string $script): string
@@ -71,12 +71,13 @@ class CspHashGeneratorTest extends TestCase
 
     private function assertHashIsAdded(string $script, string $expectedHashedScript): void
     {
-        $hash = base64_encode(hash('sha256', $expectedHashedScript, true));
-        $fetchPolicy = new FetchPolicy('script-src', false, [], [], false, false, false, [], [$hash => 'sha256']);
+        $hash = $this->hash($expectedHashedScript);
+        $blockCacheScopes = new BlockCacheScopes();
+        $blockCacheScopes->open(1);
 
-        $dynamicCollector = $this->createMock(DynamicCollector::class);
-        $dynamicCollector->expects($this->once())->method('add')->with($fetchPolicy);
-
-        (new CspHashGenerator($dynamicCollector))->generate($script);
+        $generator = new CspHashGenerator($blockCacheScopes);
+        $generator->generate($script);
+        $this->assertSame([$hash], $generator->getHashes());
+        $this->assertSame([$hash], $blockCacheScopes->getCurrentHashes());
     }
 }

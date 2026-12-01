@@ -8,6 +8,7 @@ use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Interception\PluginListInterface;
 use Magento\Framework\View\LayoutInterface;
 use PHPUnit\Framework\TestCase;
+use Yireo\CspUtilities\Collector\HashCollector;
 use Yireo\CspUtilities\Plugin\AddCspInlineScripts;
 use Yireo\CspUtilities\Test\Integration\Stub\InlineScriptBlock;
 use Yireo\CspUtilities\ViewModel\CspMarker;
@@ -155,7 +156,11 @@ class AddCspInlineScriptsTest extends TestCase
     private function getScriptSrcPolicies(): array
     {
         $policies = [];
-        foreach (ObjectManager::getInstance()->get(DynamicCollector::class)->collect() as $policy) {
+        $objectManager = ObjectManager::getInstance();
+        $collected = $objectManager->get(HashCollector::class)->collect(
+            $objectManager->get(DynamicCollector::class)->collect()
+        );
+        foreach ($collected as $policy) {
             if ($policy instanceof FetchPolicy && $policy->getId() === 'script-src') {
                 $policies[] = $policy;
             }
