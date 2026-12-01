@@ -69,6 +69,20 @@ export function defineCspUtilitiesTests(theme: string) {
         }
     });
 
+    test('adds no CSP hashes when inline scripts are allowed in hash mode', async function ({page}) {
+        await configureCsp(page, 'hash', theme, true);
+        const response = await openHomepage(page);
+        const scriptSrc = await getEnforcedScriptSrc(response);
+
+        expect(scriptSrc).toContain(`'unsafe-inline'`);
+        for (const datasetKey of Object.values(fixtureScripts)) {
+            const script = await getFixtureScript(page, datasetKey);
+            expect(script.nonce, `Nonce of ${datasetKey}`).toBe('');
+            expect(scriptSrc, `Hash of ${datasetKey}`).not.toContain(`'sha256-${sha256(script.content)}'`);
+            await expectScriptExecuted(page, datasetKey);
+        }
+    });
+
     test('generates a fresh nonce for every request in nonce mode', async function ({page}) {
         await configureCsp(page, 'nonce', theme);
 

@@ -46,12 +46,13 @@ const token = () => process.env.TEST_TOKEN;
 /**
  * Configure the inline script mode and the theme, with CSP enforced on the storefront
  *
- * Inline scripts are disallowed, because Magento leaves out all nonces and hashes when 'unsafe-inline' is allowed.
+ * Inline scripts are disallowed by default, because Magento leaves out all nonces and hashes when 'unsafe-inline'
+ * is allowed.
  *
  * The Loki_FunctionalTests configure endpoint resets the theme to Magento/luma when `theme` is missing,
  * so the theme is passed with every call.
  */
-export async function configureCsp(page: Page, mode: InlineScriptMode, theme: string) {
+export async function configureCsp(page: Page, mode: InlineScriptMode, theme: string, inlineAllowed: boolean = false) {
     const response = await page.request.post('/loki_functional_tests/index/configure?token=' + token(), {
         form: {
             config: JSON.stringify({
@@ -59,7 +60,7 @@ export async function configureCsp(page: Page, mode: InlineScriptMode, theme: st
                 config: {
                     'csp_utilities/settings/inline_script_mode': mode,
                     'csp/mode/storefront/report_only': 0,
-                    'csp/policies/storefront/scripts/inline': 0,
+                    'csp/policies/storefront/scripts/inline': inlineAllowed ? 1 : 0,
                 },
             }),
         },
