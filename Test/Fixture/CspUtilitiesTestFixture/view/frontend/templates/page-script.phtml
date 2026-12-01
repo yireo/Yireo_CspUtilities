@@ -1,0 +1,19 @@
+<?php declare(strict_types=1);
+
+/** @version 1.1.0 */
+
+use Magento\Framework\Escaper;
+use Magento\Framework\View\Element\Template;
+use Yireo\CspUtilities\ViewModel\CspMarker;
+
+/** @var Template $block */
+/** @var Escaper $escaper */
+/** @var CspMarker $cspMarker */
+if ($block->getRequest()->getParam('csp_utilities_cache') === null) {
+    return;
+}
+
+$cspMarker = $block->getData('csp_marker');
+$page = $block->getRequest()->getFullActionName();
+?>
+<script data-csp-utilities="<?= $escaper->escapeHtmlAttr($cspMarker->getToken()) ?>">document.body.dataset.cspUtilitiesPage = 'executed'; window.cspUtilitiesPage = '<?= $escaper->escapeJs($page) ?>';</script>

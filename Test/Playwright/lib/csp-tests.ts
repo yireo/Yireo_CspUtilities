@@ -18,6 +18,10 @@ import {
     unmarkedScripts,
     sha256,
     requestMarkerPattern,
+    blockCacheScripts,
+    openPageWithCachedBlock,
+    getCachedBlockRenderId,
+    countHashes,
     InlineScriptMode,
 } from './csp';
 
@@ -107,6 +111,37 @@ export function defineCspUtilitiesTests(theme: string) {
         expect(script.content).not.toContain('\r');
         expect(scriptSrc).toContain(`'sha256-${sha256(script.content)}'`);
         await expectScriptExecuted(page, fixtureScripts.crlf);
+    });
+
+    test('keeps hashes of other pages out of the CSP header with cached blocks in hash mode', async function ({page}) {
+        await configureCsp(page, 'hash', theme);
+        const cacheId = 'issue4' + Date.now() + Math.random().toString(36).slice(2);
+
+        const homeResponse = await openPageWithCachedBlock(page, '/', cacheId);
+        const homeScriptSrc = await getEnforcedScriptSrc(homeResponse);
+        const homeScript = await getFixtureScript(page, blockCacheScripts.page);
+        const cachedScript = await getFixtureScript(page, blockCacheScripts.cached);
+        const renderId = await getCachedBlockRenderId(page);
+        expect(homeScriptSrc).toContain(`'sha256-${sha256(homeScript.content)}'`);
+        expect(homeScriptSrc).toContain(`'sha256-${sha256(cachedScript.content)}'`);
+
+        const cartResponse = await openPageWithCachedBlock(page, '/checkout/cart/', cacheId);
+        const cartScriptSrc = await getEnforcedScriptSrc(cartResponse);
+        const cartScript = await getFixtureScript(page, blockCacheScripts.page);
+        expect(await getCachedBlockRenderId(page), 'Block was not loaded from the block_html cache').toBe(renderId);
+        expect(cartScript.content).not.toBe(homeScript.content);
+        expect(cartScriptSrc).toContain(`'sha256-${sha256(cartScript.content)}'`);
+        expect(cartScriptSrc, 'Hash of the cached block').toContain(`'sha256-${sha256(cachedScript.content)}'`);
+        expect(cartScriptSrc, 'Hash of the homepage').not.toContain(`'sha256-${sha256(homeScript.content)}'`);
+        await expectScriptExecuted(page, blockCacheScripts.page);
+        await expectScriptExecuted(page, blockCacheScripts.cached);
+
+        const secondHomeResponse = await openPageWithCachedBlock(page, '/', cacheId);
+        const secondHomeScriptSrc = await getEnforcedScriptSrc(secondHomeResponse);
+        expect(await getCachedBlockRenderId(page), 'Block was not loaded from the block_html cache').toBe(renderId);
+        expect(secondHomeScriptSrc, 'Hash of the cart').not.toContain(`'sha256-${sha256(cartScript.content)}'`);
+        expect(countHashes(secondHomeScriptSrc), 'Number of hashes on the homepage').toBe(countHashes(homeScriptSrc));
+        await expectScriptExecuted(page, blockCacheScripts.cached);
     });
 
     for (const mode of modes) {
