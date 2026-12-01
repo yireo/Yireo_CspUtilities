@@ -7,6 +7,11 @@
             name="Yireo_CspUtilities::addCspInlineScripts"
             type="Yireo\CspUtilities\Plugin\AddCspInlineScripts"/>
     </type>
+    <type name="Magento\Csp\Model\BlockCache">
+        <plugin
+            name="Yireo_CspUtilities::signCspMarkers"
+            type="Yireo\CspUtilities\Plugin\BlockCacheSignMarkers"/>
+    </type>
     <type name="Magento\Framework\App\PageCache\Kernel">
         <plugin
             name="Yireo_CspUtilities::restoreCachedCspHashes"

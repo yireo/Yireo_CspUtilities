@@ -15,7 +15,8 @@ class ReplaceInlineScripts
         private readonly CspNonceGenerator $cspNonceGenerator,
         private readonly CspHashGenerator $cspHashGenerator,
         private readonly InlineScriptMode $inlineScriptMode,
-        private readonly CspMarker $cspMarker
+        private readonly CspMarker $cspMarker,
+        private readonly CspMarkerSignature $cspMarkerSignature
     ) {
     }
 
@@ -53,6 +54,63 @@ class ReplaceInlineScripts
         );
 
         return $this->replaceScripts($html, array_values($scripts));
+    }
+
+    /**
+     * Replace the scripts that carry the marker of the current request or a valid signature of the block_html cache,
+     * see signMarked(), and strip all remaining markers from the HTML
+     *
+     * @param string $html
+     * @return string
+     */
+    public function replaceMarkedOrSigned(string $html): string
+    {
+        if ($html === '' || false === stripos($html, CspMarker::ATTRIBUTE)) {
+            return $html;
+        }
+
+        $scripts = array_filter(
+            $this->scriptFinder->find($html),
+            fn (string $script): bool => $this->isMarked($script) || $this->isSigned($script)
+        );
+
+        return $this->stripMarkers($this->replaceScripts($html, array_values($scripts)));
+    }
+
+    /**
+     * Replace the marker of the current request by a signature, before the HTML is saved in the block_html cache
+     *
+     * @param string $html
+     * @return string
+     */
+    public function signMarked(string $html): string
+    {
+        if ($html === '' || false === stripos($html, CspMarker::ATTRIBUTE)) {
+            return $html;
+        }
+
+        foreach ($this->scriptFinder->find($html) as $script) {
+            if (false === $this->isMarked($script)) {
+                continue;
+            }
+
+            $openingTag = $this->scriptFinder->getOpeningTag($script);
+            if ($openingTag === '') {
+                continue;
+            }
+
+            $unmarkedScript = $this->removeMarker($openingTag) . substr($script, strlen($openingTag));
+            $signature = $this->cspMarkerSignature->sign($unmarkedScript);
+            if ($signature === '') {
+                continue;
+            }
+
+            $signedOpeningTag = '<script ' . CspMarker::ATTRIBUTE . '="' . $signature . '"'
+                . substr($this->removeMarker($openingTag), 7);
+            $html = str_replace($script, $signedOpeningTag . substr($script, strlen($openingTag)), $html);
+        }
+
+        return $html;
     }
 
     /**
@@ -108,6 +166,40 @@ class ReplaceInlineScripts
         $marker = $this->scriptFinder->getAttributes($script)[CspMarker::ATTRIBUTE] ?? '';
 
         return $marker !== '' && hash_equals($this->cspMarker->getToken(), $marker);
+    }
+
+    private function isSigned(string $script): bool
+    {
+        $signature = $this->scriptFinder->getAttributes($script)[CspMarker::ATTRIBUTE] ?? '';
+        if (false === str_starts_with($signature, CspMarkerSignature::PREFIX)) {
+            return false;
+        }
+
+        $openingTag = $this->scriptFinder->getOpeningTag($script);
+        if ($openingTag === '') {
+            return false;
+        }
+
+        $unmarkedScript = $this->removeMarker($openingTag) . substr($script, strlen($openingTag));
+
+        return $this->cspMarkerSignature->isValid($unmarkedScript, $signature);
+    }
+
+    private function stripMarkers(string $html): string
+    {
+        if (false === stripos($html, CspMarker::ATTRIBUTE)) {
+            return $html;
+        }
+
+        foreach ($this->scriptFinder->find($html) as $script) {
+            $openingTag = $this->scriptFinder->getOpeningTag($script);
+            $newOpeningTag = $this->removeMarker($openingTag);
+            if ($openingTag !== '' && $newOpeningTag !== $openingTag) {
+                $html = str_replace($script, $newOpeningTag . substr($script, strlen($openingTag)), $html);
+            }
+        }
+
+        return $html;
     }
 
     private function removeMarker(string $openingTag): string

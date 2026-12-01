@@ -38,7 +38,7 @@ class AddCspInlineScripts
         }
 
         if ($this->isFlagged($block)) {
-            return $this->replaceInlineScripts->replaceMarked($html);
+            return $this->replaceInlineScripts->replaceMarkedOrSigned($html);
         }
 
         if ($this->isInAllowlist($block)) {

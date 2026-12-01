@@ -26,7 +26,7 @@ class AddCspInlineScriptsTest extends TestCase
     public function testSkipsAllBlocksWithoutAllowlistOrFlag(): void
     {
         $this->replaceInlineScripts->expects($this->never())->method('replace');
-        $this->replaceInlineScripts->expects($this->never())->method('replaceMarked');
+        $this->replaceInlineScripts->expects($this->never())->method('replaceMarkedOrSigned');
         $block = $this->getBlock('foo');
 
         $plugin = $this->getPlugin([]);
@@ -45,7 +45,7 @@ class AddCspInlineScriptsTest extends TestCase
 
     public function testReplacesAllScriptsOfAllowedBlock(): void
     {
-        $this->replaceInlineScripts->expects($this->never())->method('replaceMarked');
+        $this->replaceInlineScripts->expects($this->never())->method('replaceMarkedOrSigned');
         $this->replaceInlineScripts->expects($this->once())->method('replace')->with(self::HTML)->willReturn('replaced');
 
         $this->assertSame('replaced', $this->getPlugin(['foo'])->afterToHtml($this->getBlock('foo'), self::HTML));
@@ -54,7 +54,7 @@ class AddCspInlineScriptsTest extends TestCase
     public function testReplacesMarkedScriptsOfFlaggedBlock(): void
     {
         $this->replaceInlineScripts->expects($this->never())->method('replace');
-        $this->replaceInlineScripts->expects($this->once())->method('replaceMarked')->willReturn('replaced');
+        $this->replaceInlineScripts->expects($this->once())->method('replaceMarkedOrSigned')->willReturn('replaced');
         $block = $this->getBlock('foo', ['csp_utilities' => true]);
 
         $this->assertSame('replaced', $this->getPlugin([])->afterToHtml($block, self::HTML));
@@ -63,7 +63,7 @@ class AddCspInlineScriptsTest extends TestCase
     public function testPrefersMarkedScriptsWhenBlockIsFlaggedAndAllowlisted(): void
     {
         $this->replaceInlineScripts->expects($this->never())->method('replace');
-        $this->replaceInlineScripts->expects($this->once())->method('replaceMarked')->willReturn('replaced');
+        $this->replaceInlineScripts->expects($this->once())->method('replaceMarkedOrSigned')->willReturn('replaced');
         $block = $this->getBlock('foo', ['csp_utilities' => true]);
 
         $this->assertSame('replaced', $this->getPlugin(['foo'])->afterToHtml($block, self::HTML));
@@ -76,7 +76,7 @@ class AddCspInlineScriptsTest extends TestCase
     {
         $this->replaceInlineScripts->expects($this->never())->method('replace');
         $this->replaceInlineScripts->expects($expectFlagged ? $this->once() : $this->never())
-            ->method('replaceMarked')
+            ->method('replaceMarkedOrSigned')
             ->willReturn('replaced');
         $block = $this->getBlock('foo', ['csp_utilities' => $flag]);
 
@@ -102,7 +102,7 @@ class AddCspInlineScriptsTest extends TestCase
 
     public function testSkipsEmptyHtmlOfFlaggedBlock(): void
     {
-        $this->replaceInlineScripts->expects($this->never())->method('replaceMarked');
+        $this->replaceInlineScripts->expects($this->never())->method('replaceMarkedOrSigned');
         $block = $this->getBlock('foo', ['csp_utilities' => true]);
 
         $this->assertSame('', $this->getPlugin([])->afterToHtml($block, ''));
