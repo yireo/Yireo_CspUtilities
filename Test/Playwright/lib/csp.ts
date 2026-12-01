@@ -11,6 +11,7 @@ export const fixtureScripts = {
     textJavascript: 'cspUtilitiesTextJavascript',
     bodyMarkup: 'cspUtilitiesBodyMarkup',
     flagged: 'cspUtilitiesFlagged',
+    cached: 'cspUtilitiesCached',
     multiline: 'cspUtilitiesMultiline',
     crlf: 'cspUtilitiesCrlf',
     allowlisted: 'cspUtilitiesAllowlisted',

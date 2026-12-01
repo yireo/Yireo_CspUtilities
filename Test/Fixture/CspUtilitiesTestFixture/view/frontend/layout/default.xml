@@ -11,6 +11,13 @@
                     <argument name="csp_utilities" xsi:type="boolean">true</argument>
                 </arguments>
             </block>
+            <block name="yireo_csp_utilities_test_fixture.cached_script"
+                   template="Yireo_CspUtilitiesTestFixture::cached-script.phtml">
+                <arguments>
+                    <argument name="csp_utilities" xsi:type="boolean">true</argument>
+                    <argument name="cache_lifetime" xsi:type="number">86400</argument>
+                </arguments>
+            </block>
             <block name="yireo_csp_utilities_test_fixture.crlf_script"
                    template="Yireo_CspUtilitiesTestFixture::crlf-script.phtml">
                 <arguments>

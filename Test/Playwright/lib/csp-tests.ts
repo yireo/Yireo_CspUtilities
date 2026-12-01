@@ -169,6 +169,34 @@ export function defineCspUtilitiesTests(theme: string) {
             }
         });
 
+        test(`adds a nonce or hash to flagged blocks served from the block cache in ${mode} mode`, async function ({page}) {
+            await collectCspViolations(page);
+            await configureCsp(page, mode, theme);
+            await openUncacheablePage(page);
+            const firstScript = await getFixtureScript(page, fixtureScripts.cached);
+
+            const response = await openUncacheablePage(page);
+            const scriptSrc = await getEnforcedScriptSrc(response);
+            const script = await getFixtureScript(page, fixtureScripts.cached);
+
+            expect(await response.text()).not.toMatch(/data-csp-utilities\s*=\s*["']?s:/i);
+            expect(script.marker).toBeNull();
+            if (mode === 'nonce') {
+                expect(script.nonce).not.toBe('');
+                expect(script.nonce).not.toBe(firstScript.nonce);
+                expect(scriptSrc).toContain(`'nonce-${script.nonce}'`);
+            } else {
+                expect(script.nonce).toBe('');
+                expect(scriptSrc).toContain(`'sha256-${sha256(script.content)}'`);
+            }
+
+            await expectScriptExecuted(page, fixtureScripts.cached);
+            expect(
+                (await getViolatedScripts(page)).filter(violated => violated.includes(`dataset.${fixtureScripts.cached} = `)),
+                'CSP violations of the cached fixture script'
+            ).toEqual([]);
+        });
+
         test(`leaves non-JavaScript scripts alone in ${mode} mode`, async function ({page}) {
             await configureCsp(page, mode, theme);
             const response = await openHomepage(page);
