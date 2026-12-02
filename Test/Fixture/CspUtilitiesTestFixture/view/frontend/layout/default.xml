@@ -41,8 +41,8 @@
                     <argument name="cache_key" xsi:type="helper"
                               helper="Yireo\CspUtilitiesTestFixture\Util\CachedBlock::getCacheKey"/>
                 </arguments>
-                <block name="yireo_csp_utilities_test_fixture.cached_script"
-                       template="Yireo_CspUtilitiesTestFixture::cached-script.phtml">
+                <block name="yireo_csp_utilities_test_fixture.nested_script"
+                       template="Yireo_CspUtilitiesTestFixture::nested-script.phtml">
                     <arguments>
                         <argument name="csp_utilities" xsi:type="boolean">true</argument>
                     </arguments>

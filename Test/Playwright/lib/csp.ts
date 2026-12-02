@@ -104,7 +104,7 @@ export async function openUncacheablePage(page: Page): Promise<Response> {
  */
 export const blockCacheScripts = {
     page: 'cspUtilitiesPage',
-    cached: 'cspUtilitiesCached',
+    cached: 'cspUtilitiesNested',
 };
 
 export async function openPageWithCachedBlock(page: Page, path: string, cacheId: string): Promise<Response> {
