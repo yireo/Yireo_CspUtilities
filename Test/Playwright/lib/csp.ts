@@ -98,8 +98,34 @@ export async function openUncacheablePage(page: Page): Promise<Response> {
     return openPage(page, '/checkout/cart/');
 }
 
-async function openPage(page: Page, path: string): Promise<Response> {
-    const response = await page.goto(path + '?csp_utilities=' + Date.now());
+/**
+ * Rendered only with the csp_utilities_cache parameter: a page-specific script and a block_html cached block
+ * (stored per parameter value) containing a script
+ */
+export const blockCacheScripts = {
+    page: 'cspUtilitiesPage',
+    cached: 'cspUtilitiesCached',
+};
+
+export async function openPageWithCachedBlock(page: Page, path: string, cacheId: string): Promise<Response> {
+    return openPage(page, path, '&csp_utilities_cache=' + cacheId);
+}
+
+/**
+ * Return the ID of the rendering of the cached block, which stays the same as long as it is loaded from cache
+ */
+export async function getCachedBlockRenderId(page: Page): Promise<string> {
+    const renderId = await page.locator('#csp-utilities-cached').getAttribute('data-render-id');
+    expect(renderId, 'Render ID of the cached block').toBeTruthy();
+    return renderId!;
+}
+
+export function countHashes(scriptSrc: string): number {
+    return (scriptSrc.match(/'sha256-/g) ?? []).length;
+}
+
+async function openPage(page: Page, path: string, query: string = ''): Promise<Response> {
+    const response = await page.goto(path + '?csp_utilities=' + Date.now() + query);
     expect(response, `Response of ${path}`).not.toBeNull();
     expect(response!.status()).toBe(200);
     return response!;

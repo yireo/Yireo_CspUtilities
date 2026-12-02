@@ -10,6 +10,7 @@ use Magento\Framework\App\Response\Http as HttpResponse;
 use Magento\Framework\Serialize\Serializer\Json;
 use Magento\PageCache\Model\Cache\Type as FullPageCache;
 use PHPUnit\Framework\TestCase;
+use Yireo\CspUtilities\Collector\HashCollector;
 use Yireo\CspUtilities\Plugin\PageCacheKernelPlugin;
 use Yireo\CspUtilities\Util\CspHashGenerator;
 use Yireo\IntegrationTestHelper\Test\Integration\Traits\AssertInterceptorPluginIsRegistered;
@@ -93,7 +94,11 @@ class PageCacheKernelPluginTest extends TestCase
     private function getScriptSrcHashes(): array
     {
         $hashes = [];
-        foreach (ObjectManager::getInstance()->get(DynamicCollector::class)->collect() as $policy) {
+        $objectManager = ObjectManager::getInstance();
+        $collected = $objectManager->get(HashCollector::class)->collect(
+            $objectManager->get(DynamicCollector::class)->collect()
+        );
+        foreach ($collected as $policy) {
             if ($policy instanceof FetchPolicy && $policy->getId() === 'script-src') {
                 $hashes = array_merge($hashes, array_keys($policy->getHashes()));
             }

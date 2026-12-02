@@ -8,6 +8,7 @@ use Magento\Csp\Model\Policy\FetchPolicy;
 use Magento\Csp\Model\Policy\FetchPolicyFactory;
 use Magento\Framework\App\ObjectManager;
 use PHPUnit\Framework\TestCase;
+use Yireo\CspUtilities\Collector\HashCollector;
 use Yireo\CspUtilities\Util\CspHashGenerator;
 
 /**
@@ -40,7 +41,7 @@ class CspHashGeneratorTest extends TestCase
         }
     }
 
-    public function testAddsHashToDynamicCollector()
+    public function testAddsHashToHashCollector()
     {
         $script = "console.log('csp-hash-integration-test');";
         ObjectManager::getInstance()->get(CspHashGenerator::class)->generate($script);
@@ -63,7 +64,11 @@ class CspHashGeneratorTest extends TestCase
     private function getScriptSrcHashes(): array
     {
         $hashes = [];
-        foreach (ObjectManager::getInstance()->get(DynamicCollector::class)->collect() as $policy) {
+        $objectManager = ObjectManager::getInstance();
+        $collected = $objectManager->get(HashCollector::class)->collect(
+            $objectManager->get(DynamicCollector::class)->collect()
+        );
+        foreach ($collected as $policy) {
             if ($policy instanceof FetchPolicy && $policy->getId() === 'script-src') {
                 $hashes = array_merge($hashes, array_keys($policy->getHashes()));
             }

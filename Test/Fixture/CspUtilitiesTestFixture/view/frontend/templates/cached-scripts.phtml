@@ -1,0 +1,17 @@
+<?php declare(strict_types=1);
+
+/** @version 1.1.0 */
+
+use Magento\Framework\Escaper;
+use Magento\Framework\View\Element\Template;
+use Yireo\CspUtilitiesTestFixture\Util\CachedBlock;
+
+/** @var Template $block */
+/** @var Escaper $escaper */
+if ((string)$block->getRequest()->getParam(CachedBlock::PARAM) === '') {
+    return;
+}
+?>
+<div id="csp-utilities-cached" data-render-id="<?= $escaper->escapeHtmlAttr(bin2hex(random_bytes(8))) ?>">
+    <?= /* @noEscape */ $block->getChildHtml() ?>
+</div>

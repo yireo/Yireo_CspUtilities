@@ -28,6 +28,26 @@
                    template="Yireo_CspUtilitiesTestFixture::allowlisted-script.phtml"/>
             <block name="yireo_csp_utilities_test_fixture.unprocessed_script"
                    template="Yireo_CspUtilitiesTestFixture::unprocessed-script.phtml"/>
+            <block name="yireo_csp_utilities_test_fixture.page_script"
+                   template="Yireo_CspUtilitiesTestFixture::page-script.phtml">
+                <arguments>
+                    <argument name="csp_utilities" xsi:type="boolean">true</argument>
+                </arguments>
+            </block>
+            <block name="yireo_csp_utilities_test_fixture.cached_scripts"
+                   template="Yireo_CspUtilitiesTestFixture::cached-scripts.phtml">
+                <arguments>
+                    <argument name="cache_lifetime" xsi:type="number">3600</argument>
+                    <argument name="cache_key" xsi:type="helper"
+                              helper="Yireo\CspUtilitiesTestFixture\Util\CachedBlock::getCacheKey"/>
+                </arguments>
+                <block name="yireo_csp_utilities_test_fixture.cached_script"
+                       template="Yireo_CspUtilitiesTestFixture::cached-script.phtml">
+                    <arguments>
+                        <argument name="csp_utilities" xsi:type="boolean">true</argument>
+                    </arguments>
+                </block>
+            </block>
         </referenceContainer>
     </body>
 </page>
