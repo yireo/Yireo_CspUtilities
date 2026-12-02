@@ -2,10 +2,15 @@
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
 
-    <type name="Magento\Framework\View\Element\Template">
+    <type name="Magento\Framework\View\Element\AbstractBlock">
         <plugin
             name="Yireo_CspUtilities::addCspInlineScripts"
             type="Yireo\CspUtilities\Plugin\AddCspInlineScripts"/>
+    </type>
+    <type name="Magento\Csp\Model\BlockCache">
+        <plugin
+            name="Yireo_CspUtilities::signCspMarkers"
+            type="Yireo\CspUtilities\Plugin\BlockCacheSignMarkers"/>
     </type>
     <type name="Magento\Framework\App\PageCache\Kernel">
         <plugin
@@ -27,4 +32,3 @@
     </type>
     -->
 </config>
-

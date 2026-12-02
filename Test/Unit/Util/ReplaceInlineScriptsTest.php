@@ -2,9 +2,13 @@
 
 namespace Yireo\CspUtilities\Test\Unit\Util;
 
+use Magento\Framework\Encryption\EncryptorInterface;
+use Magento\Framework\View\Element\Template;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Yireo\CspUtilities\Plugin\AddCspInlineScripts;
 use Yireo\CspUtilities\Util\CspHashGenerator;
+use Yireo\CspUtilities\Util\CspMarkerSignature;
 use Yireo\CspUtilities\Util\CspNonceGenerator;
 use Yireo\CspUtilities\Util\InlineScriptMode;
 use Yireo\CspUtilities\Util\ReplaceInlineScripts;
@@ -17,6 +21,7 @@ class ReplaceInlineScriptsTest extends TestCase
     private CspHashGenerator&MockObject $cspHashGenerator;
     private InlineScriptMode&MockObject $inlineScriptMode;
     private CspMarker $cspMarker;
+    private CspMarkerSignature $cspMarkerSignature;
 
     protected function setUp(): void
     {
@@ -24,6 +29,7 @@ class ReplaceInlineScriptsTest extends TestCase
         $this->cspHashGenerator = $this->createMock(CspHashGenerator::class);
         $this->inlineScriptMode = $this->createMock(InlineScriptMode::class);
         $this->cspMarker = new CspMarker();
+        $this->cspMarkerSignature = $this->getCspMarkerSignature('secret');
     }
 
     public function testEmptyHtmlSkipsAllCollaborators(): void
@@ -38,7 +44,8 @@ class ReplaceInlineScriptsTest extends TestCase
             $this->cspNonceGenerator,
             $this->cspHashGenerator,
             $this->inlineScriptMode,
-            $this->cspMarker
+            $this->cspMarker,
+            $this->cspMarkerSignature
         );
 
         $this->assertSame('', $replaceInlineScripts->replace(''));
@@ -334,6 +341,16 @@ class ReplaceInlineScriptsTest extends TestCase
         $this->assertSame($expected, $result);
     }
 
+    public function testReplaceScriptsHashesCallerSelectedJsonWithoutDefaultTypeFiltering(): void
+    {
+        $this->setMode(false, true);
+        $this->cspHashGenerator->expects($this->once())->method('generate')->with('{"label":"selected"}');
+        $selected = '<script type="application/json">{"label":"selected"}</script>';
+        $html = '<script type="application/json">{}</script>' . $selected;
+
+        $this->assertSame($html, $this->getReplaceInlineScripts()->replaceScripts($html, [$selected]));
+    }
+
     public function testReplaceScriptsIgnoresScriptsNotPresentInHtml(): void
     {
         $this->setMode(true, true);
@@ -365,6 +382,175 @@ class ReplaceInlineScriptsTest extends TestCase
         $this->assertSame($html, $this->getReplaceInlineScripts()->replaceScripts($html, []));
     }
 
+    public function testSignMarkedReplacesCurrentTokenBySignature(): void
+    {
+        $this->cspNonceGenerator->expects($this->never())->method('getNonce');
+        $this->cspHashGenerator->expects($this->never())->method('generate');
+
+        $signature = $this->cspMarkerSignature->sign('<script type="module">/* alpha */</script>');
+        $html = '<div><script ' . $this->marker() . ' type="module">/* alpha */</script></div>';
+
+        $this->assertSame(
+            '<div><script data-csp-utilities="' . $signature . '" type="module">/* alpha */</script></div>',
+            $this->getReplaceInlineScripts()->signMarked($html)
+        );
+    }
+
+    public function testSignMarkedPreservesOtherMarkersAndStripsCurrentTokenFromExternalScript(): void
+    {
+        $unchanged = '<script>/* alpha */</script>'
+            . '<script ' . (new CspMarker())->getAttribute() . '>/* beta */</script>'
+            . '<script data-csp-utilities="s:' . str_repeat('a', 64) . '">/* gamma */</script>';
+        $html = $unchanged . '<script ' . $this->marker() . ' src="/fixture.js">/* external */</script>';
+
+        $this->assertSame(
+            $unchanged . '<script src="/fixture.js">/* external */</script>',
+            $this->getReplaceInlineScripts()->signMarked($html)
+        );
+    }
+
+    public function testSigningFailureLeavesCachedScriptUnmarkedAndUnauthorized(): void
+    {
+        $this->cspMarkerSignature = $this->getCspMarkerSignature('');
+        $this->setMode(true, true);
+        $this->cspNonceGenerator->expects($this->never())->method('getNonce');
+        $this->cspHashGenerator->expects($this->never())->method('generate');
+        $html = '<script ' . $this->marker() . '>/* alpha */</script>';
+        $expected = '<script>/* alpha */</script>';
+        $processor = $this->getReplaceInlineScripts();
+        $cached = $processor->signMarked($html);
+        $this->assertSame($expected, $cached);
+        $this->assertSame($expected, $processor->replaceMarkedOrSigned($cached));
+    }
+
+    public function testReplaceMarkedOrSignedTrustsSignedScriptOfEarlierRequest(): void
+    {
+        $this->setMode(true, false);
+        $this->cspNonceGenerator->method('getNonce')->willReturn('abc123');
+
+        $signed = $this->getReplaceInlineScripts()->signMarked('<script ' . $this->marker() . ' defer>/* alpha */</script>');
+        $this->cspMarker = new CspMarker();
+
+        $this->assertSame(
+            '<script nonce="abc123" defer>/* alpha */</script>',
+            $this->getReplaceInlineScripts()->replaceMarkedOrSigned($signed)
+        );
+    }
+
+    public function testReplaceMarkedOrSignedHashesSignedScriptInHashMode(): void
+    {
+        $this->setMode(false, true);
+        $this->cspNonceGenerator->expects($this->never())->method('getNonce');
+        $this->cspHashGenerator->expects($this->once())->method('generate')->with('/* alpha */');
+
+        $signed = $this->getReplaceInlineScripts()->signMarked('<script ' . $this->marker() . '>/* alpha */</script>');
+        $this->cspMarker = new CspMarker();
+
+        $this->assertSame('<script>/* alpha */</script>', $this->getReplaceInlineScripts()->replaceMarkedOrSigned($signed));
+    }
+
+    public function testReplaceMarkedOrSignedTrustsCurrentToken(): void
+    {
+        $this->setMode(true, false);
+        $this->cspNonceGenerator->method('getNonce')->willReturn('abc123');
+
+        $html = '<script ' . $this->marker() . '>/* alpha */</script>';
+        $this->assertSame('<script nonce="abc123">/* alpha */</script>', $this->getReplaceInlineScripts()->replaceMarkedOrSigned($html));
+    }
+
+    /**
+     * @dataProvider getUntrustedSignedScripts
+     */
+    public function testReplaceMarkedOrSignedStripsUntrustedMarkers(string $signedScript, string $expected, string $key): void
+    {
+        $this->setMode(true, true);
+        $this->cspNonceGenerator->expects($this->never())->method('getNonce');
+        $this->cspHashGenerator->expects($this->never())->method('generate');
+
+        $signature = $this->getCspMarkerSignature($key)->sign('<script>/* alpha */</script>');
+        $html = sprintf($signedScript, $signature);
+
+        $this->assertSame($expected, $this->getReplaceInlineScripts()->replaceMarkedOrSigned($html));
+    }
+
+    /**
+     * @return array<string, string[]>
+     */
+    public static function getUntrustedSignedScripts(): array
+    {
+        return [
+            'tampered body' => ['<script data-csp-utilities="%s">/* beta */</script>', '<script>/* beta */</script>', 'secret'],
+            'moved attributes' => ['<script data-csp-utilities="%s" defer>/* alpha */</script>', '<script defer>/* alpha */</script>', 'secret'],
+            'other key' => ['<script data-csp-utilities="%s">/* alpha */</script>', '<script>/* alpha */</script>', 'other'],
+            'stale token' => ['<script data-csp-utilities="0123456789abcdef0123456789abcdef">/* alpha */</script>', '<script>/* alpha */</script>', 'secret'],
+            'malformed' => ['<script data-csp-utilities="s:%s">/* alpha */</script>', '<script>/* alpha */</script>', 'secret'],
+        ];
+    }
+
+    public function testFlaggedOutputCleansExcludedScriptsWithoutAuthorization(): void
+    {
+        $this->setMode(true, true);
+        $this->cspNonceGenerator->expects($this->never())->method('getNonce');
+        $this->cspHashGenerator->expects($this->never())->method('generate');
+        $processor = $this->getReplaceInlineScripts();
+        foreach ([
+            '<script type="text/x-magento-init">{}</script>',
+            '<script src="/fixture.js">/* fixture */</script>',
+            '<script nonce="existing">/* alpha */</script>',
+            '<script></script>',
+        ] as $expected) {
+            foreach ([$this->marker(), 'data-csp-utilities="' . $this->cspMarkerSignature->sign($expected) . '"'] as $marker) {
+                $html = substr_replace($expected, ' ' . $marker, strlen('<script'), 0);
+                $this->assertSame($expected, $processor->replaceMarkedOrSigned($html));
+            }
+        }
+    }
+
+    public function testCleanupPreservesQuotedLabelsAndContentAtMultipleOffsets(): void
+    {
+        $this->cspNonceGenerator->expects($this->never())->method('getNonce');
+        $this->cspHashGenerator->expects($this->never())->method('generate');
+        $start = '<script type="application/json" title="count > 0; data-csp-utilities label"';
+        $end = '>{"label":"data-csp-utilities"}</script>';
+        $marked = $start . ' ' . $this->marker() . $end;
+        $plain = $start . $end;
+        $between = '<p>résumé</p>';
+        $this->assertSame(
+            $plain . $between . $plain,
+            $this->getReplaceInlineScripts()->replaceMarkedOrSigned($marked . $between . $marked)
+        );
+    }
+
+    public function testUnflaggedBlockRemovesOnlyCachedSignatureAndKeepsParentRequestMarker(): void
+    {
+        $this->setMode(true, true);
+        $this->cspNonceGenerator->expects($this->never())->method('getNonce');
+        $this->cspHashGenerator->expects($this->never())->method('generate');
+        $processor = $this->getReplaceInlineScripts();
+        $cached = $processor->signMarked('<script ' . $this->marker() . '>/* cached */</script>');
+        $this->assertStringContainsString('data-csp-utilities="s:', $cached);
+        $pending = '<script ' . $this->marker() . ' defer>/* parent */</script>';
+        $plugin = new AddCspInlineScripts($processor, $this->cspMarker);
+        $this->assertSame(
+            '<script>/* cached */</script>' . $pending,
+            $plugin->afterToHtml($this->createStub(Template::class), $cached . $pending)
+        );
+    }
+
+    private function getCspMarkerSignature(string $key): CspMarkerSignature
+    {
+        $encryptor = $this->createMock(EncryptorInterface::class);
+        $encryptor->method('hash')->willReturnCallback(function (string $data) use ($key): string {
+            if ($key === '') {
+                throw new \RuntimeException('No key available');
+            }
+
+            return hash_hmac('sha256', $data, $key);
+        });
+
+        return new CspMarkerSignature($encryptor);
+    }
+
     private function marker(): string
     {
         return $this->cspMarker->getAttribute();
@@ -383,7 +569,8 @@ class ReplaceInlineScriptsTest extends TestCase
             $this->cspNonceGenerator,
             $this->cspHashGenerator,
             $this->inlineScriptMode,
-            $this->cspMarker
+            $this->cspMarker,
+            $this->cspMarkerSignature
         );
     }
 }
