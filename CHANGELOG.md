@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 02 December 2026
+### Fixed
+- Marked inline scripts in blocks that opt in to CSP handling are no longer blocked when served from the `block_html` cache (#5). Clear `block_html` after rotating the Magento crypt key.
+
+### Added
+- Blocks that process their own marked scripts can use `replaceMarkedOrSigned()` to support `block_html` caching.
+
 ## [1.1.1] - 01 December 2026
 ### Fixed
 - Inline scripts of pages served from the built-in Full Page Cache were blocked, because their CSP hashes were lost on a cache hit
