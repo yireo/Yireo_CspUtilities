@@ -137,6 +137,10 @@ class CachedFlaggedBlockTest extends TestCase
     private function startNewRequest(): void
     {
         $objectManager = ObjectManager::getInstance();
+        if (!method_exists($objectManager, 'removeSharedInstance')) {
+            $this->fail('The integration object manager must support resetting shared instances.');
+        }
+
         foreach ([
             AddCspInlineScripts::class, BlockCachePlugin::class, BlockCacheScopePlugin::class, BlockCacheSignMarkers::class,
             ReplaceInlineScripts::class, CspMarker::class, CspHashGenerator::class, BlockCacheScopes::class,
@@ -144,7 +148,11 @@ class CachedFlaggedBlockTest extends TestCase
         ] as $className) {
             $objectManager->removeSharedInstance($className);
         }
-        $objectManager->get(PluginListInterface::class)->reset();
+        $pluginList = $objectManager->get(PluginListInterface::class);
+        if (!method_exists($pluginList, 'reset')) {
+            $this->fail('The integration plugin list must support resetting plugins.');
+        }
+        $pluginList->reset();
     }
 
     private function markedNonce(string $html): string
