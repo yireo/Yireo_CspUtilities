@@ -59,7 +59,11 @@ The method `ReplaceInlineScripts::replace()` is deprecated: It adds a nonce or h
 
 Only inline scripts are processed: Scripts with a `src` attribute, a `nonce` attribute or a non-JavaScript `type` are skipped, so that a nonce never bypasses the host whitelist of the CSP `script-src` directive.
 
-Flagged blocks can be cached in the `block_html` cache (via `cache_lifetime`): Before the output is saved in the cache, the marker of the current request is replaced by a signature of the script (a HMAC with the Magento crypt key). When the block is loaded from the cache, scripts with a valid signature receive a fresh nonce or hash, while all other markers are stripped. Nonces are never stored in the cache. After changing the crypt key, existing signatures are no longer valid, so flush the `block_html` cache as well. Blocks that call `ReplaceInlineScripts::replaceMarked()` themselves can use `ReplaceInlineScripts::replaceMarkedOrSigned()` instead, to support the `block_html` cache.
+Flagged blocks support their own `block_html` cache (`cache_lifetime`). Before the block is cached, the current request's marker is replaced by a signature of the script, made with the Magento crypt key. On a cache hit, scripts with valid signatures are processed using the current request's nonce or hash policy. The marker is removed from the response. Clean `block_html` after upgrading or rotating the crypt key so cached blocks are rendered with fresh signatures.
+
+In nonce mode, do not cache an ancestor block that wraps the already-rendered child: that ancestor can store the child's nonce and replay it on a later request. Use hash mode for that layout, or leave the ancestor uncached.
+
+If your block calls `ReplaceInlineScripts::replaceMarked()` itself, use `ReplaceInlineScripts::replaceMarkedOrSigned()` to process signed scripts from flagged cached blocks as well.
 
 Callers that already determined which scripts are trusted (for instance, by comparing them with the scripts in the template file) can pass these scripts to `ReplaceInlineScripts::replaceScripts()` directly, without a marker.
 

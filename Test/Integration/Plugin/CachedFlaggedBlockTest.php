@@ -8,33 +8,25 @@ use Magento\Csp\Model\Collector\DynamicCollector;
 use Magento\Csp\Model\Policy\FetchPolicy;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Interception\PluginListInterface;
+use Magento\Framework\View\Element\Text;
 use Magento\Framework\View\LayoutInterface;
 use PHPUnit\Framework\TestCase;
 use Yireo\CspUtilities\Plugin\AddCspInlineScripts;
+use Yireo\CspUtilities\Plugin\BlockCachePlugin;
+use Yireo\CspUtilities\Plugin\BlockCacheScopePlugin;
 use Yireo\CspUtilities\Plugin\BlockCacheSignMarkers;
 use Yireo\CspUtilities\Test\Integration\Stub\InlineScriptBlock;
+use Yireo\CspUtilities\Util\BlockCacheScopes;
 use Yireo\CspUtilities\Util\CspHashGenerator;
 use Yireo\CspUtilities\Util\ReplaceInlineScripts;
 use Yireo\CspUtilities\ViewModel\CspMarker;
 
 /**
- * AbstractBlock::toHtml() saves the block_html cache before the afterToHtml plugin runs (GitHub issue #5)
- *
  * @magentoAppArea frontend
  */
 class CachedFlaggedBlockTest extends TestCase
 {
-    private const SHARED_INSTANCES = [
-        CspMarker::class,
-        ReplaceInlineScripts::class,
-        AddCspInlineScripts::class,
-        BlockCacheSignMarkers::class,
-        CspHashGenerator::class,
-        DynamicCollector::class,
-        CspNonceProvider::class,
-    ];
-
-    private string $cacheKey = '';
+    private string $cacheKey;
 
     protected function setUp(): void
     {
@@ -44,7 +36,7 @@ class CachedFlaggedBlockTest extends TestCase
 
     protected function tearDown(): void
     {
-        ObjectManager::getInstance()->get(BlockCache::class)->remove($this->getBlockCacheId());
+        ObjectManager::getInstance()->get(BlockCache::class)->remove(InlineScriptBlock::CUSTOM_CACHE_KEY_PREFIX . $this->cacheKey);
         $this->startNewRequest();
     }
 
@@ -54,24 +46,29 @@ class CachedFlaggedBlockTest extends TestCase
      * @magentoCache block_html enabled
      * @magentoCache full_page disabled
      */
-    public function testAddsFreshNonceToCachedFlaggedBlock()
+    public function testAddsFreshNonceToCachedFlaggedBlock(): void
     {
-        $firstHtml = $this->render('csp_utilities_cached_first');
-        $firstNonce = $this->getMarkedScriptNonce($firstHtml);
-
+        $firstNonce = $this->markedNonce($this->render(false));
         $cachedHtml = $this->getCachedHtml();
         $this->assertStringNotContainsString('nonce=', $cachedHtml);
         $this->assertStringContainsString(CspMarker::ATTRIBUTE . '="s:', $cachedHtml);
-
         $this->startNewRequest();
-        $secondHtml = $this->render('csp_utilities_cached_second');
-        $secondNonce = $this->getMarkedScriptNonce($secondHtml);
+        $html = $this->render(true);
+        $secondNonce = $this->markedNonce($html);
 
         $this->assertNotSame($firstNonce, $secondNonce);
-        $this->assertContains(base64_decode($secondNonce), $this->getScriptSrcNonces());
-        $this->assertSame(1, substr_count($secondHtml, 'nonce='));
-        $this->assertStringNotContainsString(CspMarker::ATTRIBUTE, $secondHtml);
-        $this->assertStringContainsString('<script>' . InlineScriptBlock::UNMARKED_SCRIPT . '</script>', $secondHtml);
+        $this->assertSame(1, substr_count($html, 'nonce='));
+        $this->assertStringNotContainsString(CspMarker::ATTRIBUTE, $html);
+        $this->assertStringContainsString('<script>' . InlineScriptBlock::UNMARKED_SCRIPT . '</script>', $html);
+
+        $nonces = [];
+        foreach (ObjectManager::getInstance()->get(DynamicCollector::class)->collect() as $policy) {
+            if ($policy instanceof FetchPolicy && $policy->getId() === 'script-src') {
+                $nonces = array_merge($nonces, $policy->getNonceValues());
+            }
+        }
+
+        $this->assertContains(base64_decode($secondNonce), $nonces);
     }
 
     /**
@@ -80,22 +77,50 @@ class CachedFlaggedBlockTest extends TestCase
      * @magentoCache block_html enabled
      * @magentoCache full_page disabled
      */
-    public function testAddsHashOfCachedFlaggedBlock()
+    public function testAddsHashOfCachedFlaggedBlock(): void
     {
-        $this->render('csp_utilities_cached_hash_first');
-
+        $objectManager = ObjectManager::getInstance();
+        $unrelated = "'outside-block';";
+        $objectManager->get(CspHashGenerator::class)->generate($unrelated);
+        $this->render(false);
         $this->startNewRequest();
-        $html = $this->render('csp_utilities_cached_hash_second');
+        $html = $this->render(true);
 
         $this->assertSame(
             '<script>' . InlineScriptBlock::MARKED_SCRIPT . '</script><script>' . InlineScriptBlock::UNMARKED_SCRIPT
             . '</script><script type="text/x-magento-init">' . InlineScriptBlock::MAGENTO_INIT . '</script>',
             $html
         );
-
-        $hashes = ObjectManager::getInstance()->get(CspHashGenerator::class)->getHashes();
+        $hashes = $objectManager->get(CspHashGenerator::class)->getHashes();
         $this->assertContains($this->hash(InlineScriptBlock::MARKED_SCRIPT), $hashes);
         $this->assertNotContains($this->hash(InlineScriptBlock::UNMARKED_SCRIPT), $hashes);
+        $this->assertNotContains($this->hash(InlineScriptBlock::MAGENTO_INIT), $hashes);
+        $this->assertNotContains($this->hash($unrelated), $hashes);
+    }
+
+    /**
+     * @magentoConfigFixture current_store csp_utilities/settings/inline_script_mode nonce
+     * @magentoConfigFixture current_store csp/policies/storefront/scripts/inline 0
+     * @magentoCache block_html enabled
+     * @magentoCache full_page disabled
+     */
+    public function testUnflaggedCacheHitReturnsPlainFixtureHtml(): void
+    {
+        $this->markedNonce($this->render(false));
+        $this->startNewRequest();
+
+        $plainHtml = '<script>' . InlineScriptBlock::MARKED_SCRIPT . '</script><script>' . InlineScriptBlock::UNMARKED_SCRIPT
+            . '</script><script type="text/x-magento-init">' . InlineScriptBlock::MAGENTO_INIT . '</script>';
+        $this->assertSame($plainHtml, $this->render(cacheHit: true, flagged: false));
+
+        $this->startNewRequest();
+        $consumer = ObjectManager::getInstance()->get(LayoutInterface::class)->createBlock(
+            Text::class,
+            $this->cacheKey . '_text',
+            ['data' => ['cache_lifetime' => 3600, 'cache_key' => $this->cacheKey, 'text' => '<p>Cache miss</p>']]
+        );
+        $this->assertInstanceOf(Text::class, $consumer);
+        $this->assertSame($plainHtml, $consumer->toHtml());
     }
 
     /**
@@ -104,17 +129,15 @@ class CachedFlaggedBlockTest extends TestCase
      * @magentoCache block_html enabled
      * @magentoCache full_page disabled
      */
-    public function testSkipsTamperedScriptOfCachedFlaggedBlock()
+    public function testSkipsTamperedScriptOfCachedFlaggedBlock(): void
     {
-        $this->render('csp_utilities_cached_tampered_first');
-
+        $this->render(false);
         $blockCache = ObjectManager::getInstance()->get(BlockCache::class);
         $tampered = str_replace(InlineScriptBlock::MARKED_SCRIPT, "alert('xss');", $this->getCachedHtml());
-        $blockCache->save($tampered, $this->getBlockCacheId(), [], 3600);
+        $blockCache->save($tampered, InlineScriptBlock::CUSTOM_CACHE_KEY_PREFIX . $this->cacheKey, [], 3600);
 
         $this->startNewRequest();
-        $html = $this->render('csp_utilities_cached_tampered_second');
-
+        $html = $this->render(true);
         $this->assertStringContainsString("<script>alert('xss');</script>", $html);
         $this->assertStringNotContainsString(CspMarker::ATTRIBUTE, $html);
         $this->assertNotContains(
@@ -123,70 +146,55 @@ class CachedFlaggedBlockTest extends TestCase
         );
     }
 
-    private function render(string $name): string
-    {
-        $block = ObjectManager::getInstance()->get(LayoutInterface::class)->createBlock(
-            InlineScriptBlock::class,
-            $name,
-            ['data' => ['csp_utilities' => true, 'cache_lifetime' => 3600, 'cache_key' => $this->cacheKey]]
-        );
-        $this->assertInstanceOf(InlineScriptBlock::class, $block);
-        $this->assertSame($this->getBlockCacheId(), $block->getCacheKey());
-
-        return $block->toHtml();
-    }
-
     private function getCachedHtml(): string
     {
-        $cachedHtml = (string)ObjectManager::getInstance()->get(BlockCache::class)->load($this->getBlockCacheId());
+        $blockCache = ObjectManager::getInstance()->get(BlockCache::class);
+        $cachedHtml = (string)$blockCache->load(InlineScriptBlock::CUSTOM_CACHE_KEY_PREFIX . $this->cacheKey);
         $this->assertNotSame('', $cachedHtml, 'Block was not saved in the block_html cache');
-
         return $cachedHtml;
     }
 
-    private function getBlockCacheId(): string
+    private function render(bool $cacheHit, bool $flagged = true): string
     {
-        return InlineScriptBlock::CUSTOM_CACHE_KEY_PREFIX . $this->cacheKey;
+        $block = ObjectManager::getInstance()->get(LayoutInterface::class)->createBlock(
+            InlineScriptBlock::class,
+            $this->cacheKey . ($cacheHit ? '_warm' : '_cold'),
+            ['data' => ['csp_utilities' => $flagged, 'cache_lifetime' => 3600, 'cache_key' => $this->cacheKey]]
+        );
+        $this->assertInstanceOf(InlineScriptBlock::class, $block);
+        $html = $block->toHtml();
+        $this->assertSame(!$cacheHit, $block->hasData('fixture_rendered'));
+
+        return $html;
     }
 
     private function startNewRequest(): void
     {
         $objectManager = ObjectManager::getInstance();
-        if (false === method_exists($objectManager, 'removeSharedInstance')) {
-            $this->markTestSkipped('The object manager of the TestFramework is required');
+        if (!method_exists($objectManager, 'removeSharedInstance')) {
+            $this->fail('The integration object manager must support resetting shared instances.');
         }
 
-        foreach (self::SHARED_INSTANCES as $className) {
+        foreach ([
+            AddCspInlineScripts::class, BlockCachePlugin::class, BlockCacheScopePlugin::class, BlockCacheSignMarkers::class,
+            ReplaceInlineScripts::class, CspMarker::class, CspHashGenerator::class, BlockCacheScopes::class,
+            CspNonceProvider::class, DynamicCollector::class,
+        ] as $className) {
             $objectManager->removeSharedInstance($className);
         }
-
         $pluginList = $objectManager->get(PluginListInterface::class);
-        if (method_exists($pluginList, 'reset')) {
-            $pluginList->reset();
+        if (!method_exists($pluginList, 'reset')) {
+            $this->fail('The integration plugin list must support resetting plugins.');
         }
+        $pluginList->reset();
     }
 
-    private function getMarkedScriptNonce(string $html): string
+    private function markedNonce(string $html): string
     {
         $pattern = '#<script nonce="([^"]+)">' . preg_quote(InlineScriptBlock::MARKED_SCRIPT, '#') . '#';
         $this->assertSame(1, preg_match($pattern, $html, $match), $html);
 
         return $match[1];
-    }
-
-    /**
-     * @return string[]
-     */
-    private function getScriptSrcNonces(): array
-    {
-        $nonces = [];
-        foreach (ObjectManager::getInstance()->get(DynamicCollector::class)->collect() as $policy) {
-            if ($policy instanceof FetchPolicy && $policy->getId() === 'script-src') {
-                $nonces = array_merge($nonces, $policy->getNonceValues());
-            }
-        }
-
-        return $nonces;
     }
 
     private function hash(string $script): string

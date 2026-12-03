@@ -5,8 +5,14 @@ namespace Yireo\CspUtilities\Util;
 class ScriptFinder
 {
     private const WHITESPACE = " \f\n\r\t\v\x00";
-    private const SCRIPT_PATTERN = '#<script(?=[\s/>])((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>(.*?)</script\s*>#si';
-    private const OPENING_TAG_PATTERN = '#^<script(?=[\s/>])((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>#i';
+    private const TAG_CONTENT = '(?:[^>"\']++|"[^"]*"|\'[^\']*\')*+';
+    private const SCRIPT_PATTERN = '#<!--.*?(?:-->|\z)(*SKIP)(*F)'
+        . '|<(style|textarea|title|xmp|iframe|noembed|noframes|noscript)(?=[\s/>])'
+        . self::TAG_CONTENT . '>.*?(?:</\1\s*>|\z)(*SKIP)(*F)'
+        . '|<plaintext(?=[\s/>]).*\z(*SKIP)(*F)'
+        . '|<script(?=[\s/>])(' . self::TAG_CONTENT . ')>(.*?)(</script\s*>|\z)'
+        . '|<[a-z!/?]' . self::TAG_CONTENT . '>(*SKIP)(*F)#si';
+    private const OPENING_TAG_PATTERN = '#^<script(?=[\s/>])(' . self::TAG_CONTENT . ')>#i';
     private const ATTRIBUTE_PATTERN = '#([^\s"\'>/=]+)(?:\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>`]+)))?#';
     private const JAVASCRIPT_TYPES = ['', 'text/javascript', 'application/javascript', 'module'];
 
@@ -16,25 +22,26 @@ class ScriptFinder
      */
     public function find(string $html): array
     {
-        if (trim($html, self::WHITESPACE) === '') {
+        return array_values($this->findByOffset($html));
+    }
+
+    public function findByOffset(string $html, bool $eligibleOnly = true): array
+    {
+        if (stripos($html, '<script') === false
+            || !preg_match_all(self::SCRIPT_PATTERN, $html, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)
+        ) {
             return [];
         }
-
-        if (!preg_match_all(self::SCRIPT_PATTERN, $html, $matches, PREG_SET_ORDER)) {
-            return [];
-        }
-
         $scripts = [];
         foreach ($matches as $match) {
-            if (trim($match[2], self::WHITESPACE) === '') {
+            if ($eligibleOnly && (
+                $match[4][0] === '' || trim($match[3][0], self::WHITESPACE) === ''
+                || !$this->needsCsp($this->parseAttributes($match[2][0]))
+            )) {
                 continue;
             }
 
-            if (false === $this->needsCsp($this->parseAttributes($match[1]))) {
-                continue;
-            }
-
-            $scripts[] = $match[0];
+            $scripts[$match[0][1]] = $match[0][0];
         }
 
         return $scripts;

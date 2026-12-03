@@ -23,15 +23,12 @@ class CspMarkerSignature
     {
         try {
             $hash = (string)$this->encryptor->hash(self::CONTEXT . $unmarkedScript);
-        } catch (\RuntimeException) {
+        } catch (\Exception) {
             return '';
         }
 
-        if ($hash === '') {
-            return '';
-        }
-
-        return self::PREFIX . $hash;
+        $signature = self::PREFIX . $hash;
+        return preg_match(self::SIGNATURE_PATTERN, $signature) === 1 ? $signature : '';
     }
 
     public function isValid(string $unmarkedScript, string $signature): bool

@@ -8,7 +8,7 @@ use Yireo\CspUtilities\Util\CspMarkerSignature;
 
 class CspMarkerSignatureTest extends TestCase
 {
-    private const SCRIPT = '<script>var a = 1;</script>';
+    private const SCRIPT = '<script>/* alpha */</script>';
 
     public function testSignsScriptWithKeyedHash(): void
     {
@@ -26,7 +26,7 @@ class CspMarkerSignatureTest extends TestCase
         $signature = $this->getCspMarkerSignature('secret');
 
         $this->assertTrue($signature->isValid(self::SCRIPT, $signature->sign(self::SCRIPT)));
-        $this->assertFalse($signature->isValid('<script>var a = 2;</script>', $signature->sign(self::SCRIPT)));
+        $this->assertFalse($signature->isValid('<script>/* beta */</script>', $signature->sign(self::SCRIPT)));
     }
 
     public function testRejectsSignatureOfOtherKey(): void

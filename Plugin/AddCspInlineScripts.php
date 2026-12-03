@@ -2,7 +2,9 @@
 
 namespace Yireo\CspUtilities\Plugin;
 
+use Magento\Framework\View\Element\AbstractBlock;
 use Magento\Framework\View\Element\Template;
+use Yireo\CspUtilities\Util\CspMarkerSignature;
 use Yireo\CspUtilities\Util\ReplaceInlineScripts;
 use Yireo\CspUtilities\ViewModel\CspMarker;
 
@@ -23,26 +25,34 @@ class AddCspInlineScripts
     ) {
     }
 
-    public function beforeToHtml(Template $block): void
+    public function beforeToHtml(AbstractBlock $block): void
     {
-        if ($this->isAllowed($block) && false === $block->hasData(self::BLOCK_MARKER)) {
+        if ($block instanceof Template && $this->isAllowed($block) && false === $block->hasData(self::BLOCK_MARKER)) {
             $block->setData(self::BLOCK_MARKER, $this->cspMarker);
         }
     }
 
-    public function afterToHtml(Template $block, mixed $html): string
+    public function afterToHtml(AbstractBlock $block, mixed $html): mixed
     {
-        $html = (string)$html;
-        if ($html === '') {
-            return $html;
+        if ($block instanceof Template) {
+            $html = (string)$html;
+            if ($html === '') {
+                return $html;
+            }
+
+            if ($this->isFlagged($block)) {
+                return $this->replaceInlineScripts->replaceMarkedOrSigned($html);
+            }
+
+            if ($this->isInAllowlist($block)) {
+                $html = $this->replaceInlineScripts->replace($html);
+            }
         }
 
-        if ($this->isFlagged($block)) {
-            return $this->replaceInlineScripts->replaceMarkedOrSigned($html);
-        }
-
-        if ($this->isInAllowlist($block)) {
-            return $this->replaceInlineScripts->replace($html);
+        if (is_string($html) && str_contains($html, CspMarkerSignature::PREFIX)
+            && stripos($html, CspMarker::ATTRIBUTE) !== false
+        ) {
+            return $this->replaceInlineScripts->stripSignedMarkers($html);
         }
 
         return $html;
