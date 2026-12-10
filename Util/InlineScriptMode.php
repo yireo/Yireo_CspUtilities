@@ -8,6 +8,7 @@ use Magento\Framework\App\Cache\StateInterface as CacheState;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Framework\View\LayoutInterface;
+use Magento\Store\Model\ScopeInterface;
 use Yireo\CspUtilities\Config\Config;
 
 class InlineScriptMode
@@ -80,6 +81,6 @@ class InlineScriptMode
 
     private function isVarnish(): bool
     {
-        return (int)$this->scopeConfig->getValue(self::CACHING_APPLICATION_PATH) === self::CACHING_APPLICATION_VARNISH;
+        return (int)$this->scopeConfig->getValue(self::CACHING_APPLICATION_PATH, ScopeInterface::SCOPE_STORE) === self::CACHING_APPLICATION_VARNISH;
     }
 }
