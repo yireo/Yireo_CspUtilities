@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 10 December 2026
+### Fixed
+- Marked inline scripts in cached blocks that are not themselves flagged (but contain flagged child output) are now signed and processed for the current response's nonce/hash policy, instead of being blocked or leaking marker metadata into other cache consumers (#5)
+- Inline scripts inside HTML comments, `<noscript>`, `<textarea>`, `<style>` and similar elements are no longer picked up as scripts needing a nonce or hash
+- Identical marked scripts appearing more than once in a block are now each handled correctly
+
+### Changed
+- README explains `block_html` caching of flagged blocks and warns against caching an ancestor block around a flagged child in nonce mode
+
 ## [1.2.0] - 02 December 2026
 ### Fixed
 - Marked inline scripts in blocks that opt in to CSP handling are no longer blocked when served from the `block_html` cache (#5). Clear `block_html` after rotating the Magento crypt key.
