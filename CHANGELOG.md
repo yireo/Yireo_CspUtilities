@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.2] - 22 December 2026
+### Fixed
+- Inline script CSP handling now respects the current store's full-page cache configuration when detecting Varnish.
+
 ## [1.2.1] - 10 December 2026
 ### Fixed
 - Marked inline scripts in cached blocks that are not themselves flagged (but contain flagged child output) are now signed and processed for the current response's nonce/hash policy, instead of being blocked or leaking marker metadata into other cache consumers (#5)
